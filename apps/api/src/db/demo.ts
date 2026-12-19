@@ -206,6 +206,22 @@ export const DEMO_RECIPES: readonly DemoRecipe[] = [
 
 /** Crée le groupe de démonstration et ses recettes. Renvoie le groupe créé. */
 export function seedDemo(db: Db, groupName = 'Démo') {
+  const catalog = new Map(
+    db
+      .select({ id: ingredients.id, name: ingredients.name })
+      .from(ingredients)
+      .all()
+      .map((i) => [i.name.toLowerCase(), i.id]),
+  )
+
+  // Tout vérifier avant d'écrire quoi que ce soit : pas de groupe orphelin.
+  const missing = DEMO_RECIPES.flatMap((r) => r.ingredients)
+    .map((raw) => raw.replace(/\?$/, ''))
+    .filter((name) => !catalog.has(name.toLowerCase()))
+  if (missing.length) {
+    throw new Error(`Ingrédients absents du catalogue : ${[...new Set(missing)].join(', ')}`)
+  }
+
   const groupsService = new GroupsService(db)
   const group = groupsService.createGroup(groupName)
   const memberIds = Object.fromEntries(
@@ -214,14 +230,6 @@ export function seedDemo(db: Db, groupName = 'Démo') {
       groupsService.addMember(group, name).id,
     ]),
   ) as Record<Author, string>
-
-  const catalog = new Map(
-    db
-      .select({ id: ingredients.id, name: ingredients.name })
-      .from(ingredients)
-      .all()
-      .map((i) => [i.name.toLowerCase(), i.id]),
-  )
 
   db.transaction((tx) => {
     DEMO_RECIPES.forEach((demo, index) => {
@@ -252,7 +260,7 @@ export function seedDemo(db: Db, groupName = 'Démo') {
       for (const raw of demo.ingredients) {
         const optional = raw.endsWith('?')
         const ingredientId = catalog.get(raw.replace(/\?$/, '').toLowerCase())
-        if (!ingredientId) throw new Error(`Ingrédient absent du catalogue : ${raw}`)
+        if (!ingredientId) continue // Impossible : vérifié plus haut.
         tx.insert(recipeIngredients)
           .values({ recipeId: recipe.id, ingredientId, position: position++, optional })
           .run()

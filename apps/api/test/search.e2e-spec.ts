@@ -83,6 +83,13 @@ describe('Recherche (e2e)', () => {
     const mousse = all.find((r) => r.title === 'Mousse au chocolat')
     expect(mousse?.totalMinutes).toBe(200)
     expect(mousse?.seasonMonths).toBeNull() // intemporelle
+
+    // Ingrédients facultatifs : ni la saison ni le régime ne changent.
+    const saumon = all.find((r) => r.title === 'Saumon en papillote')
+    expect(saumon?.seasonMonths).toBeNull() // l'aneth est facultatif
+    expect(saumon?.ingredients.find((i) => i.name === 'Aneth')?.optional).toBe(true)
+    const veloute = all.find((r) => r.title === 'Velouté de potimarron & châtaignes')
+    expect(veloute?.diet).toBe('vegan') // la crème est facultative
   })
 
   it('les fonctions partagées filtrent ces résumés', async () => {

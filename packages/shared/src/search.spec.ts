@@ -113,6 +113,11 @@ describe('textScore et recherche libre', () => {
     expect(ids(searchRecipes(all, filters({ q: 'oeuf' }), 12))).toEqual(['tarte'])
   })
 
+  it('ignore les mots vides et les élisions', () => {
+    expect(ids(searchRecipes(all, filters({ q: "gratin à l'poireau" }), 12))).toEqual(['gratin'])
+    expect(ids(searchRecipes(all, filters({ q: 'pot au feu' }), 12))).toEqual(['pot'])
+  })
+
   it('exige tous les mots', () => {
     expect(ids(searchRecipes(all, filters({ q: 'poireau comté' }), 12))).toEqual(['gratin'])
     expect(searchRecipes(all, filters({ q: 'poireau fraise' }), 12)).toEqual([])
@@ -149,7 +154,6 @@ describe('filtres', () => {
       'pot',
       'tarte',
     ])
-    void ['gratin', 'tarte', 'pot']
     expect(
       ids(searchRecipes(all, filters({ seasons: ['intemporelle'], sort: 'alpha' }), 12)),
     ).toEqual(['pates', 'saumon'])
@@ -234,12 +238,17 @@ describe('accueil', () => {
     const withPhoto = { ...pates, photoUrl: '/api/photos/x.webp' }
     expect(recipeOfTheWeek([gratin, withPhoto, tarte], monday)).toBe(withPhoto)
     expect(recipeOfTheWeek([], monday)).toBeNull()
+    // Semaine à cheval sur deux années : même recette du lundi au dimanche.
+    const pool = [gratin, tarte, potAuFeu, pates, saumon]
+    expect(recipeOfTheWeek(pool, new Date(2026, 11, 28))).toBe(
+      recipeOfTheWeek(pool, new Date(2027, 0, 3)),
+    )
   })
 
   it('semaine ISO', () => {
-    expect(isoWeek(new Date(2026, 0, 1))).toBe(1)
-    expect(isoWeek(new Date(2026, 11, 19))).toBe(51)
-    expect(isoWeek(new Date(2027, 0, 1))).toBe(53)
+    expect(isoWeek(new Date(2026, 0, 1))).toEqual({ year: 2026, week: 1 })
+    expect(isoWeek(new Date(2026, 11, 19))).toEqual({ year: 2026, week: 51 })
+    expect(isoWeek(new Date(2027, 0, 1))).toEqual({ year: 2026, week: 53 })
   })
 
   it('adresse de la photo', () => {
@@ -259,7 +268,7 @@ describe('filtres dans l’adresse', () => {
       difficulties: ['facile'],
       withIngredients: ['a', 'b'],
       withoutIngredients: ['c'],
-      tags: ['Sans four'],
+      tags: ['Sans four', 'Sel, poivre'],
       addedBy: ['m1'],
       favoriteOf: ['m2'],
       sort: 'rapides',
@@ -275,10 +284,16 @@ describe('filtres dans l’adresse', () => {
     expect(
       filtersFromQuery({
         regime: 'carnivore',
-        saison: 'hiver,lune',
+        saison: ['hiver', 'lune'],
         tri: 'hasard',
-        plat: ['dessert'],
+        plat: 'dessert',
       }),
     ).toEqual(filters({ seasons: ['hiver'], courses: ['dessert'] }))
+  })
+
+  it('lit tous les paramètres répétés', () => {
+    expect(filtersFromQuery({ plat: ['dessert', 'entree'], tag: ['a', 'a', ' '] })).toEqual(
+      filters({ courses: ['dessert', 'entree'], tags: ['a'] }),
+    )
   })
 })

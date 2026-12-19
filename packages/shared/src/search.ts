@@ -166,10 +166,30 @@ export function normalizeText(text: string): string {
     .trim()
 }
 
-function searchTerms(q: string): string[] {
-  return normalizeText(q)
+function words(text: string): string[] {
+  return normalizeText(text)
     .split(/[^\p{L}\p{N}]+/u)
     .filter((t) => t.length > 0)
+}
+
+/** Mots vides ignorés dans la recherche (« soupe à l'oignon » → soupe, oignon). */
+const STOP_WORDS = new Set([
+  'de',
+  'du',
+  'des',
+  'la',
+  'le',
+  'les',
+  'au',
+  'aux',
+  'et',
+  'en',
+  'un',
+  'une',
+])
+
+function searchTerms(q: string): string[] {
+  return words(q).filter((t) => t.length > 1 && !STOP_WORDS.has(t))
 }
 
 const SEASON_MONTHS: Record<SeasonName, Month[]> = {
@@ -197,16 +217,16 @@ function matchesTime(r: RecipeSummaryDto, time: TimeBucketId): boolean {
   if (r.totalMinutes === null) return false
   const bucket = TIME_BUCKETS.find((b) => b.id === time)
   if (!bucket) return true
-  if (bucket.maxMinutes === null) return r.totalMinutes > 60
+  if (bucket.maxMinutes === null) return r.totalMinutes > LONGEST_BOUNDED_BUCKET
   return r.totalMinutes <= bucket.maxMinutes
 }
 
-const DIET_RANK: Record<Diet, number> = { vegan: 0, vegetarien: 1, poisson: 2, viande: 3 }
+/** Borne de la dernière tranche fermée : « Plus d'1 h » commence après. */
+const LONGEST_BOUNDED_BUCKET = Math.max(
+  ...TIME_BUCKETS.flatMap((b): number[] => (b.maxMinutes === null ? [] : [b.maxMinutes])),
+)
 
-/** Mots d'un texte, normalisés (voir `normalizeText`). */
-function words(text: string): string[] {
-  return searchTerms(text)
-}
+const DIET_RANK: Record<Diet, number> = { vegan: 0, vegetarien: 1, poisson: 2, viande: 3 }
 
 /**
  * Score de pertinence du texte libre : 0 si un des mots manque. Chaque mot
@@ -287,13 +307,14 @@ export function seasonalRecipes(recipes: readonly RecipeSummaryDto[], month: Mon
   return searchRecipes(recipes, { ...emptyFilters(), seasons: ['maintenant'] }, month)
 }
 
-/** Numéro de semaine ISO 8601. */
-export function isoWeek(date: Date): number {
+/** Semaine ISO 8601 : année ISO (celle du jeudi de la semaine) et numéro. */
+export function isoWeek(date: Date): { year: number; week: number } {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
   const day = d.getUTCDay() || 7
   d.setUTCDate(d.getUTCDate() + 4 - day)
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
-  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7)
+  const year = d.getUTCFullYear()
+  const yearStart = new Date(Date.UTC(year, 0, 1))
+  return { year, week: Math.ceil(((d.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7) }
 }
 
 /**
@@ -309,13 +330,15 @@ export function recipeOfTheWeek<T extends Pick<RecipeSummaryDto, 'id' | 'photoUr
     a.id.localeCompare(b.id),
   )
   if (pool.length === 0) return null
-  return pool[(date.getFullYear() * 53 + isoWeek(date)) % pool.length] ?? null
+  const { year, week } = isoWeek(date)
+  return pool[(year * 53 + week) % pool.length] ?? null
 }
 
 // ---------------------------------------------------------------------------
 // Filtres ↔ adresse de la page
 
-export type QueryRecord = Record<string, string>
+/** Les listes sont des paramètres répétés (`?plat=entree&plat=dessert`), sans séparateur à échapper. */
+export type QueryRecord = Record<string, string | string[]>
 
 const LIST_KEYS = {
   seasons: 'saison',
@@ -328,14 +351,14 @@ const LIST_KEYS = {
   favoriteOf: 'favori',
 } as const satisfies Partial<Record<keyof SearchFilters, string>>
 
-/** Filtres → paramètres d'adresse (les valeurs vides sont omises, listes séparées par des virgules). */
+/** Filtres → paramètres d'adresse (les valeurs vides sont omises). */
 export function filtersToQuery(f: SearchFilters): QueryRecord {
   const query: QueryRecord = {}
   if (f.q.trim()) query.q = f.q.trim()
   if (f.diet) query.regime = f.diet
   if (f.time) query.temps = f.time
   for (const [key, param] of Object.entries(LIST_KEYS) as [keyof typeof LIST_KEYS, string][]) {
-    if (f[key].length) query[param] = f[key].join(',')
+    if (f[key].length) query[param] = [...f[key]]
   }
   if (f.sort !== 'pertinence') query.tri = f.sort
   return query
@@ -347,9 +370,9 @@ function first(value: unknown): string | undefined {
 }
 
 function list(value: unknown): string[] {
-  const raw = first(value)
-  if (!raw) return []
-  return [...new Set(raw.split(',').map((v) => v.trim()))].filter(Boolean)
+  const values = Array.isArray(value) ? value : [value]
+  const strings = values.filter((v): v is string => typeof v === 'string').map((v) => v.trim())
+  return [...new Set(strings)].filter(Boolean)
 }
 
 function oneOf<T extends string>(values: readonly T[], value: unknown): T | null {

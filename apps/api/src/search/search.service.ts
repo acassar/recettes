@@ -102,7 +102,10 @@ export class SearchService {
 
     return rows.map((r) => {
       const items = ingredientsByRecipe.get(r.id) ?? []
-      const seasonMask = recipeSeasonMask(items)
+      // Un ingrédient facultatif ne restreint ni la saison ni le régime :
+      // on peut faire la recette sans lui.
+      const required = items.filter((i) => !i.optional)
+      const seasonMask = recipeSeasonMask(required)
       const minutes = totalMinutes(r)
       return {
         id: r.id,
@@ -113,7 +116,7 @@ export class SearchService {
         difficulty: r.difficulty,
         servings: r.servings,
         totalMinutes: minutes > 0 ? minutes : null,
-        diet: recipeDiet(items),
+        diet: recipeDiet(required),
         seasonMonths: seasonMask === null ? null : maskToMonths(seasonMask),
         ingredients: items.map(({ id, name, optional }) => ({ id, name, optional })),
         tags: tagsByRecipe.get(r.id) ?? [],
