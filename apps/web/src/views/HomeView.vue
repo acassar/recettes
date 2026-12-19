@@ -18,6 +18,7 @@ import { api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
 import MemberAvatar from '@/components/MemberAvatar.vue'
 import RecipeCard from '@/components/RecipeCard.vue'
+import { vDragScroll } from '@/directives/dragScroll'
 import { useRecipesStore } from '@/stores/recipes'
 import { useSessionStore } from '@/stores/session'
 import { pluralRecipes } from '@/utils/format'
@@ -137,7 +138,7 @@ async function switchPerson() {
 
     <section v-if="produceChips.length" class="home__section">
       <h2 class="eyebrow">Fruits et légumes du moment</h2>
-      <ul class="chips">
+      <ul v-drag-scroll class="chips">
         <li>
           <button
             type="button"
@@ -162,7 +163,7 @@ async function switchPerson() {
     </section>
     <section v-else-if="seasonalProduce.length" class="home__section">
       <h2 class="eyebrow">Fruits et légumes du moment</h2>
-      <ul class="chips">
+      <ul v-drag-scroll class="chips">
         <li v-for="p in seasonalProduce" :key="p.id" class="chip chip--static">{{ p.name }}</li>
       </ul>
     </section>

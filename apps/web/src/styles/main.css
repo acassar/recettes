@@ -160,3 +160,16 @@ textarea {
   white-space: nowrap;
   border: 0;
 }
+
+/* Listes défilables à la souris (directive v-drag-scroll). */
+@media (pointer: fine) {
+  .drag-scroll {
+    cursor: grab;
+  }
+}
+
+.drag-scroll.is-dragging,
+.drag-scroll.is-dragging * {
+  cursor: grabbing;
+  user-select: none;
+}
