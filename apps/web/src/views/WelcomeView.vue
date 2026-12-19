@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { newGroupInputSchema } from '@recettes/shared'
 import { useSessionStore, type DeviceGroup } from '@/stores/session'
+import { parseGroupLink } from '@/utils/groupLink'
 
 const session = useSessionStore()
 const router = useRouter()
@@ -37,6 +38,23 @@ async function create() {
   } finally {
     busy.value = false
   }
+}
+
+const pasted = ref('')
+const pasteError = ref<string | null>(null)
+
+/**
+ * L'app installée sur l'écran d'accueil (surtout sur iPhone) ne voit pas
+ * toujours les groupes ouverts dans le navigateur : on peut y coller le lien.
+ */
+async function openPasted() {
+  const token = parseGroupLink(pasted.value)
+  if (!token) {
+    pasteError.value = 'Ce lien ne ressemble pas à un lien de groupe.'
+    return
+  }
+  pasteError.value = null
+  await router.push({ name: 'who', params: { token } })
 }
 
 async function share() {
@@ -83,6 +101,29 @@ async function share() {
         Cette app se partage par lien, sans compte. Si on t'a envoyé le lien d'un groupe, ouvre-le
         sur ce téléphone. Sinon, crée ton groupe ici et partage son lien.
       </p>
+
+      <form class="welcome__paste" novalidate @submit.prevent="openPasted">
+        <label for="paste-link" class="welcome__label"
+          >Tu as déjà le lien&nbsp;? Colle-le ici</label
+        >
+        <div class="welcome__row">
+          <input
+            id="paste-link"
+            v-model="pasted"
+            class="field welcome__input"
+            type="url"
+            inputmode="url"
+            placeholder="https://…/g/…"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            :aria-invalid="pasteError ? 'true' : undefined"
+            :aria-describedby="pasteError ? 'paste-error' : undefined"
+          />
+          <button type="submit" class="btn">Ouvrir</button>
+        </div>
+        <p v-if="pasteError" id="paste-error" class="error" role="alert">{{ pasteError }}</p>
+      </form>
 
       <form class="card welcome__form" novalidate @submit.prevent="create">
         <label for="group-name" class="welcome__label">Nom du groupe</label>
@@ -137,6 +178,22 @@ p {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.welcome__paste {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.welcome__row {
+  display: flex;
+  gap: 8px;
+}
+
+.welcome__input {
+  flex: 1;
 }
 
 .welcome__form .btn {

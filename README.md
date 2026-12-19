@@ -205,6 +205,37 @@ Le socle est en place ; les prochaines étapes s'y branchent ainsi :
    fiche recette n'a plus qu'à poser `<AddToShoppingButton :recipe-id :servings>`.
 5. **Déploiement sur le VPS** : fait (voir « Mise en ligne » plus bas).
 
+## Application installable (PWA)
+
+L'app s'installe sur l'écran d'accueil du téléphone et s'ouvre en plein écran,
+comme une app native :
+
+- **Android (Chrome)** : menu ⋮ → « Installer l'application » (ou la bannière
+  proposée par Chrome).
+- **iPhone (Safari)** : bouton Partager → « Sur l'écran d'accueil ».
+
+Ouvre d'abord le lien de ton groupe et choisis qui tu es, puis installe : l'app
+démarre sur `/`, qui renvoie vers le groupe retenu sur l'appareil. Si l'app
+installée ne le retrouve pas (sur iPhone, elle n'a pas toujours accès à ce
+qu'a retenu Safari), l'écran d'accueil permet de **coller le lien du groupe**.
+
+Côté technique (`vite-plugin-pwa`, réglages dans `apps/web/vite.config.ts`) :
+
+- Manifeste et service worker (Workbox) générés au build. Le squelette de l'app
+  (JS, CSS, polices latines, icônes) est mis en cache à l'installation : l'app
+  s'ouvre vite, même sans réseau.
+- L'**API n'est jamais mise en cache** (les réponses dépendent du groupe et
+  doivent rester à jour, la liste de courses surtout) ; sans réseau, les écrans
+  affichent leur message d'erreur habituel. Seules les **photos** le sont
+  (cache d'abord, 300 au plus, 90 jours) : leur nom change à chaque envoi.
+- **Mises à jour** : le nouveau service worker s'active tout seul ; la nouvelle
+  version s'affiche à la prochaine ouverture de l'app. Si une page ouverte
+  réclame un morceau de l'ancienne version, l'app se recharge.
+- **Icônes** : PNG dans `apps/web/public/`, tirés de `favicon.svg` par
+  `pnpm --filter @recettes/web icons` (à relancer si le favicon change).
+- Caddy sert `sw.js` et le manifeste en `no-cache`, pour que les mises à jour
+  arrivent.
+
 ## Liste de courses
 
 Chaque groupe a **une liste en cours** (`/api/shopping-list`, derrière
