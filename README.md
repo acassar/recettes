@@ -1,3 +1,175 @@
 # Recettes
 
-Nos recettes préférées, à partager en famille.
+Nos recettes préférées, à partager en famille. Une app pensée d'abord pour le
+téléphone, sans compte : on ouvre le lien de son groupe et on dit qui on est.
+
+## Démarrer
+
+Prérequis : Node 22 (voir `.nvmrc`) et pnpm 10 (`corepack enable`).
+
+```bash
+pnpm install
+pnpm --filter @recettes/shared build
+pnpm --filter @recettes/api build
+pnpm group:create "Nous deux"   # affiche le lien secret du groupe
+pnpm dev                        # API sur :3000, front sur :5173
+```
+
+Ouvre ensuite le lien affiché (`http://localhost:5173/g/<jeton>`) sur ton
+téléphone ou dans le navigateur.
+
+| Commande                | Rôle                                                              |
+| ----------------------- | ----------------------------------------------------------------- |
+| `pnpm dev`              | Paquet partagé en watch, API NestJS en watch, front Vite          |
+| `pnpm lint`             | oxlint partout, plus ESLint (règles Vue) sur le front             |
+| `pnpm typecheck`        | TypeScript strict sur les trois paquets                           |
+| `pnpm test`             | Vitest : tests unitaires et e2e de l'API, tests du front          |
+| `pnpm build`            | Build de production des trois paquets                             |
+| `pnpm format`           | Prettier                                                          |
+| `pnpm db:migrate`       | Applique les migrations (aussi fait automatiquement au démarrage) |
+| `pnpm group:create "…"` | Crée un groupe et affiche son lien                                |
+| `pnpm backup`           | Sauvegarde la base et les photos (voir plus bas)                  |
+
+Les commandes `db:migrate`, `group:create` et `backup` utilisent le build de
+l'API (`pnpm --filter @recettes/api build` d'abord).
+
+## Architecture
+
+```
+apps/
+  api/        NestJS 12 (ESM) + Drizzle ORM + SQLite (better-sqlite3)
+    src/db/         schéma, ouverture de la base, migrations au démarrage
+    src/groups/     groupes, membres, garde « jeton de groupe »
+    src/ingredients/catalogue d'ingrédients
+    src/backup/     sauvegarde à chaud
+    src/cli/        scripts : migrate, create-group, backup
+    drizzle/        migrations SQL générées (versionnées)
+  web/        Vue 3 + Vite + Pinia + Vue Router, mobile d'abord
+    src/api/        client HTTP (ajoute jeton de groupe et membre)
+    src/stores/     session sans compte
+    src/views/      un fichier par écran
+packages/
+  shared/     types de l'API, règles métier (saisons, régimes), catalogue
+              d'ingrédients, vocabulaire des filtres ; utilisé par l'API et le front
+```
+
+### Choix techniques
+
+- **SQLite** plutôt que PostgreSQL : quelques dizaines de recettes et une
+  dizaine de personnes, un seul serveur. Un fichier, rien à administrer, et une
+  sauvegarde à chaud native. Mode WAL pour lire pendant qu'on écrit.
+- **Drizzle** : schéma en TypeScript, requêtes typées, migrations SQL lisibles
+  générées par `drizzle-kit`, aucun binaire à télécharger.
+- **Validation par Zod** dans `@recettes/shared` : les mêmes schémas servent au
+  formulaire côté front et au `StandardSchemaValidationPipe` de Nest.
+- **Polices auto-hébergées** (`@fontsource`) : aucun appel à Google Fonts, l'app
+  ne fuit rien vers des tiers.
+
+### Accès sans compte
+
+- Chaque **groupe** a un **lien secret** `/g/<jeton>` (24 caractères aléatoires).
+  Avoir le lien, c'est avoir accès au groupe ; changer le jeton coupe l'accès.
+- L'écran **« Qui es-tu ? »** liste les personnes du groupe ; on en choisit une ou
+  on ajoute son prénom. Le choix est retenu sur l'appareil (`localStorage`, une
+  personne par groupe, pour préparer le passage d'un groupe à l'autre).
+- Le front envoie `X-Group-Token` et `X-Member-Id` à chaque requête.
+  `GroupTokenGuard` vérifie le jeton et expose le groupe (`@CurrentGroup()`) et
+  la personne (`@CurrentMemberId()`). Toute nouvelle route de données doit
+  passer par ce garde. Seules l'ouverture d'un lien et `/api/health` sont
+  publiques.
+- Se faire passer pour quelqu'un d'autre est possible et accepté : la personne
+  sert à signer les recettes et aux favoris, pas à protéger quoi que ce soit.
+  D'où la corbeille (`recipes.deleted_at`) et les sauvegardes.
+
+### Modèle de données
+
+Détail et commentaires dans [`apps/api/src/db/schema.ts`](apps/api/src/db/schema.ts).
+
+| Table                   | Contenu                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| `groups`                | nom, jeton secret du lien                                                       |
+| `members`               | prénom (unique dans le groupe, casse ignorée), couleur de pastille              |
+| `ingredients`           | catalogue commun : rayon, régime, mois de saison (masque binaire)               |
+| `recipes`               | titre, parts, temps, type de plat, difficulté, étapes, photo, auteur, corbeille |
+| `recipe_groups`         | groupes où une recette apparaît                                                 |
+| `recipe_ingredients`    | quantité, unité, précision, sous-partie, facultatif                             |
+| `tags`, `recipe_tags`   | étiquettes libres (« Batch cooking », « Sans four »…)                           |
+| `favorites`             | favoris par personne                                                            |
+| `shopping_lists`        | listes de courses d'un groupe                                                   |
+| `shopping_list_recipes` | recettes ajoutées à une liste, avec le nombre de parts voulu                    |
+| `shopping_list_items`   | lignes de la liste : cochée, par qui, quand ; rayon pour le tri                 |
+
+Règles importantes :
+
+- **Partager ≠ copier.** Partager une recette avec un autre groupe ajoute une
+  ligne dans `recipe_groups` : c'est la même recette, une modification se voit
+  partout (la fiche affichera un picto « liée » avec les autres groupes). Copier
+  crée une nouvelle recette indépendante, avec `copied_from_recipe_id`.
+- **Saison calculée.** Une recette est de saison un mois donné si tous ses
+  fruits, légumes et herbes le sont. Les produits disponibles toute l'année
+  (oignon, ail, carotte…) et ceux sans saison (épicerie, viande…) ne comptent
+  pas. Une recette sans produit saisonnier est « intemporelle ». Code :
+  `recipeSeasonMask()` dans `packages/shared/src/season.ts`.
+- **Régime calculé.** Chaque ingrédient a un régime (`vegan`, `vegetarien`,
+  `poisson`, `viande`) ; la recette prend le moins strict. Code :
+  `recipeDiet()`.
+- **Calendrier France métropolitaine** : `packages/shared/src/ingredients.ts`
+  (≈160 ingrédients). Il est inséré au démarrage de l'API s'il manque des
+  lignes ; les ingrédients ajoutés ou modifiés par la famille ne sont jamais
+  écrasés.
+- Le vocabulaire des filtres (types de plat, difficultés, tranches de temps,
+  étiquettes suggérées) est dans `packages/shared/src/recipes.ts`.
+
+Changer le schéma : modifier `schema.ts`, puis `pnpm --filter @recettes/api
+db:generate` et versionner la migration produite. La CI échoue si une
+migration manque.
+
+### Interface
+
+Maquette : 5 écrans mobile (profil, accueil saison, recherche, filtres, fiche
+recette), plus groupes et courses. Couleurs et typo reprises dans
+`apps/web/src/styles/main.css` : fond `#F4F5F0`, vert `#2F5D3A`, tomate
+`#C8472A`, titres en Bricolage Grotesque, texte en Inter. Colonne centrée de
+560 px au plus sur ordinateur, barre de navigation en bas, cibles tactiles de
+44 px minimum.
+
+### Feuille de route
+
+Le socle est en place ; les prochaines étapes s'y branchent ainsi :
+
+1. **Recettes et photos** : module `recipes` dans l'API (CRUD, corbeille),
+   upload de photo compressée (WebP) dans `DATA_DIR/photos`, formulaire et
+   fiche recette côté front (`AddRecipeView`, `RecipeView`).
+2. **Accueil saison, recherche, filtres** : remplacer le bloc d'attente de
+   `HomeView` par les recettes de saison ; `SearchView` avec texte libre et
+   filtres (vocabulaire déjà dans `@recettes/shared`).
+3. **Groupes** : partager / copier une recette vers un autre groupe, passer d'un
+   groupe à l'autre, régénérer un lien, créer un groupe depuis l'app.
+4. **Courses en temps réel** : passerelle WebSocket (`@nestjs/websockets` +
+   Socket.IO) par liste, coches diffusées à toutes les personnes connectées ;
+   `ShoppingView`.
+5. **Déploiement sur le VPS** : l'API sert le build du front, Docker ou
+   systemd, HTTPS, cron de sauvegarde.
+
+## Sauvegardes
+
+`pnpm backup` fait une copie cohérente de la base (API de sauvegarde de SQLite,
+sûre pendant que l'app tourne) et du dossier des photos dans
+`BACKUP_DIR/<date>/`, puis ne garde que les `BACKUP_KEEP` plus récentes (14 par
+défaut). Sur le VPS, une ligne de cron suffit :
+
+```cron
+30 3 * * * cd /srv/recettes && DATA_DIR=/srv/recettes/data BACKUP_DIR=/srv/recettes/backups pnpm backup >> /var/log/recettes-backup.log 2>&1
+```
+
+Pensez à copier aussi `BACKUP_DIR` hors du serveur de temps en temps.
+
+Restaurer : arrêter l'API, remplacer `DATA_DIR/recettes.db` (et supprimer les
+fichiers `recettes.db-wal` / `recettes.db-shm` éventuels) par la copie voulue,
+remettre `photos/`, relancer.
+
+## Configuration
+
+Variables de l'API, à exporter ou à mettre dans `apps/api/.env` (modèle :
+`.env.example`) : `PORT`, `DATA_DIR`, `BACKUP_DIR`,
+`BACKUP_KEEP`, `PUBLIC_URL`.

@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, types, tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Build du paquet partagé
+        run: pnpm --filter @recettes/shared build
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Types
+        run: pnpm -r typecheck
+
+      - name: Tests
+        run: pnpm -r test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Migrations à jour avec le schéma
+        working-directory: apps/api
+        run: |
+          pnpm exec drizzle-kit check
+          pnpm exec drizzle-kit generate --name ci-check | tee /tmp/drizzle.log
+          if ! grep -q "No schema changes" /tmp/drizzle.log; then
+            echo "::error::Le schéma a changé sans migration : lance 'pnpm --filter @recettes/api db:generate'."
+            exit 1
+          fi

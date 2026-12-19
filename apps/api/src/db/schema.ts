@@ -1,0 +1,266 @@
+/**
+ * Modèle de données (SQLite, via Drizzle).
+ *
+ * Vue d'ensemble :
+ *  - groups           : un groupe (« Nous deux », « Famille ») et son lien secret.
+ *  - members          : les personnes d'un groupe, simple prénom, sans compte.
+ *  - ingredients      : catalogue commun d'ingrédients (rayon, régime, saison).
+ *  - recipes          : une recette. Elle existe une seule fois, même si elle
+ *                       est partagée entre plusieurs groupes.
+ *  - recipe_groups    : dans quels groupes une recette apparaît (partage =
+ *                       même entité ; une copie est une nouvelle recette avec
+ *                       `copiedFromRecipeId`).
+ *  - recipe_ingredients, recipe_tags, tags, favorites.
+ *  - shopping_lists, shopping_list_recipes, shopping_list_items : les listes
+ *    de courses d'un groupe, cochées à plusieurs en temps réel.
+ *
+ * Conventions : identifiants UUID (texte), dates en millisecondes (entier),
+ * mois de saison en masque binaire (voir `@recettes/shared`).
+ */
+import { randomUUID } from 'node:crypto'
+import { sql } from 'drizzle-orm'
+import {
+  type AnySQLiteColumn,
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core'
+import { COURSES, DIETS, DIFFICULTIES, INGREDIENT_CATEGORIES } from '@recettes/shared'
+
+const id = () =>
+  text('id')
+    .primaryKey()
+    .$defaultFn(() => randomUUID())
+
+const createdAt = () =>
+  integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch('subsec') * 1000)`)
+
+export const groups = sqliteTable('groups', {
+  id: id(),
+  name: text('name').notNull(),
+  /** Jeton secret du lien d'invitation `/g/<token>`. Le régénérer coupe l'accès. */
+  token: text('token').notNull().unique(),
+  createdAt: createdAt(),
+})
+
+export const members = sqliteTable(
+  'members',
+  {
+    id: id(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    color: text('color').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('members_group_name_unique').on(t.groupId, sql`lower(${t.name})`)],
+)
+
+export const ingredients = sqliteTable(
+  'ingredients',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    category: text('category', { enum: INGREDIENT_CATEGORIES }).notNull(),
+    diet: text('diet', { enum: DIETS }).notNull(),
+    /** Masque des mois de saison (bit 0 = janvier). `null` : pas de saison. */
+    seasonMask: integer('season_mask'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('ingredients_name_unique').on(sql`lower(${t.name})`)],
+)
+
+export const recipes = sqliteTable(
+  'recipes',
+  {
+    id: id(),
+    title: text('title').notNull(),
+    description: text('description'),
+    servings: integer('servings').notNull().default(4),
+    prepMinutes: integer('prep_minutes'),
+    cookMinutes: integer('cook_minutes'),
+    restMinutes: integer('rest_minutes'),
+    course: text('course', { enum: COURSES }).notNull().default('plat'),
+    difficulty: text('difficulty', { enum: DIFFICULTIES }),
+    /** Étapes, dans l'ordre. */
+    steps: text('steps', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    notes: text('notes'),
+    sourceUrl: text('source_url'),
+    /** Chemin de la photo compressée, relatif au dossier des photos. */
+    photoPath: text('photo_path'),
+    /** Groupe où la recette a été créée (les autres groupes la voient « liée »). */
+    ownerGroupId: text('owner_group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    /** Recette d'origine quand celle-ci en est une copie indépendante. */
+    copiedFromRecipeId: text('copied_from_recipe_id').references(
+      (): AnySQLiteColumn => recipes.id,
+      { onDelete: 'set null' },
+    ),
+    createdByMemberId: text('created_by_member_id').references(() => members.id, {
+      onDelete: 'set null',
+    }),
+    updatedByMemberId: text('updated_by_member_id').references(() => members.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch('subsec') * 1000)`)
+      .$onUpdateFn(() => new Date()),
+    /** Corbeille : une recette supprimée reste récupérable (tout le monde peut modifier). */
+    deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [index('recipes_owner_group_idx').on(t.ownerGroupId)],
+)
+
+export const recipeGroups = sqliteTable(
+  'recipe_groups',
+  {
+    recipeId: text('recipe_id')
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    addedByMemberId: text('added_by_member_id').references(() => members.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.recipeId, t.groupId] }),
+    index('recipe_groups_group_idx').on(t.groupId),
+  ],
+)
+
+export const recipeIngredients = sqliteTable(
+  'recipe_ingredients',
+  {
+    id: id(),
+    recipeId: text('recipe_id')
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    ingredientId: text('ingredient_id')
+      .notNull()
+      .references(() => ingredients.id, { onDelete: 'restrict' }),
+    position: integer('position').notNull(),
+    quantity: real('quantity'),
+    unit: text('unit'),
+    /** Précision libre : « en dés », « bien mûres »… */
+    note: text('note'),
+    /** Sous-partie de la recette : « Pour la pâte »… */
+    section: text('section'),
+    optional: integer('optional', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [
+    index('recipe_ingredients_recipe_idx').on(t.recipeId),
+    index('recipe_ingredients_ingredient_idx').on(t.ingredientId),
+  ],
+)
+
+export const tags = sqliteTable(
+  'tags',
+  {
+    id: id(),
+    name: text('name').notNull(),
+  },
+  (t) => [uniqueIndex('tags_name_unique').on(sql`lower(${t.name})`)],
+)
+
+export const recipeTags = sqliteTable(
+  'recipe_tags',
+  {
+    recipeId: text('recipe_id')
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    tagId: text('tag_id')
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.recipeId, t.tagId] })],
+)
+
+export const favorites = sqliteTable(
+  'favorites',
+  {
+    memberId: text('member_id')
+      .notNull()
+      .references(() => members.id, { onDelete: 'cascade' }),
+    recipeId: text('recipe_id')
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.recipeId] })],
+)
+
+export const shoppingLists = sqliteTable(
+  'shopping_lists',
+  {
+    id: id(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    createdByMemberId: text('created_by_member_id').references(() => members.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+    /** Liste terminée : masquée mais conservée. */
+    archivedAt: integer('archived_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [index('shopping_lists_group_idx').on(t.groupId)],
+)
+
+export const shoppingListRecipes = sqliteTable(
+  'shopping_list_recipes',
+  {
+    listId: text('list_id')
+      .notNull()
+      .references(() => shoppingLists.id, { onDelete: 'cascade' }),
+    recipeId: text('recipe_id')
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    /** Nombre de parts voulu : les quantités sont mises à l'échelle. */
+    servings: integer('servings').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.listId, t.recipeId] })],
+)
+
+export const shoppingListItems = sqliteTable(
+  'shopping_list_items',
+  {
+    id: id(),
+    listId: text('list_id')
+      .notNull()
+      .references(() => shoppingLists.id, { onDelete: 'cascade' }),
+    /** Ingrédient du catalogue, ou `null` pour une ligne libre (« sacs poubelle »). */
+    ingredientId: text('ingredient_id').references(() => ingredients.id, {
+      onDelete: 'set null',
+    }),
+    label: text('label').notNull(),
+    quantity: real('quantity'),
+    unit: text('unit'),
+    /** Rayon, pour trier la liste dans l'ordre du magasin. */
+    category: text('category', { enum: INGREDIENT_CATEGORIES }).notNull().default('autre'),
+    position: integer('position').notNull(),
+    checked: integer('checked', { mode: 'boolean' }).notNull().default(false),
+    checkedByMemberId: text('checked_by_member_id').references(() => members.id, {
+      onDelete: 'set null',
+    }),
+    checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('shopping_list_items_list_idx').on(t.listId)],
+)

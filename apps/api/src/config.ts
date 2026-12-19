@@ -1,0 +1,35 @@
+import { existsSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+export interface AppConfig {
+  port: number
+  /** Dossier des données : base SQLite et photos. */
+  dataDir: string
+  dbFile: string
+  photosDir: string
+  /** Dossier où `pnpm backup` dépose les sauvegardes. */
+  backupDir: string
+  /** Nombre de sauvegardes conservées (les plus anciennes sont supprimées). */
+  backupKeep: number
+  /** Adresse publique du front, pour afficher les liens de groupe. */
+  publicUrl: string
+}
+
+/**
+ * Lit la configuration. Avec l'environnement du processus, un fichier `.env`
+ * du dossier de lancement (`apps/api/.env` avec pnpm) est chargé d'abord ;
+ * les variables déjà exportées gardent la priorité.
+ */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  if (env === process.env && existsSync('.env')) process.loadEnvFile('.env')
+  const dataDir = resolve(env.DATA_DIR ?? 'data')
+  return {
+    port: Number(env.PORT ?? 3000),
+    dataDir,
+    dbFile: join(dataDir, 'recettes.db'),
+    photosDir: join(dataDir, 'photos'),
+    backupDir: resolve(env.BACKUP_DIR ?? 'backups'),
+    backupKeep: Number(env.BACKUP_KEEP ?? 14),
+    publicUrl: (env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
+  }
+}
