@@ -1,6 +1,6 @@
 # Recettes
 
-Nos recettes préférées, à partager en famille. Une app pensée d'abord pour le
+Nos recettes préférées, à partager avec ses proches. Une app pensée d'abord pour le
 téléphone, sans compte : on ouvre le lien de son groupe et on dit qui on est.
 
 ## Démarrer
@@ -11,12 +11,13 @@ Prérequis : Node 22 (voir `.nvmrc`) et pnpm 10 (`corepack enable`).
 pnpm install
 pnpm --filter @recettes/shared build
 pnpm --filter @recettes/api build
-pnpm group:create "Nous deux"   # affiche le lien secret du groupe
 pnpm dev                        # API sur :3000, front sur :5173
 ```
 
-Ouvre ensuite le lien affiché (`http://localhost:5173/g/<jeton>`) sur ton
-téléphone ou dans le navigateur.
+Ouvre `http://localhost:5173` : l'accueil propose de créer un groupe (nom du
+groupe et ton prénom) puis affiche son lien secret à partager. En ligne de
+commande, `pnpm group:create "Mon groupe"` crée aussi un groupe et affiche son
+lien.
 
 | Commande                | Rôle                                                              |
 | ----------------------- | ----------------------------------------------------------------- |
@@ -42,7 +43,7 @@ apps/
     src/db/         schéma, ouverture de la base, migrations au démarrage
     src/groups/     groupes, membres, garde « jeton de groupe »
     src/ingredients/catalogue d'ingrédients
-    src/recipes/    création, édition, corbeille, notes de la famille
+    src/recipes/    création, édition, corbeille, notes du groupe
     src/photos/     compression (sharp → WebP) et service des photos
     src/search/     résumés des recettes du groupe (accueil, recherche)
     src/shopping/   liste de courses du groupe, temps réel (Socket.IO)
@@ -81,10 +82,25 @@ packages/
   `GroupTokenGuard` vérifie le jeton et expose le groupe (`@CurrentGroup()`) et
   la personne (`@CurrentMemberId()`). Toute nouvelle route de données doit
   passer par ce garde. Seules l'ouverture d'un lien, `/api/health` et les
-  photos sont publiques.
+  photos sont publiques, plus la création d'un premier groupe (ci-dessous).
 - Les **photos** sont servies sur `/api/photos/<uuid>.webp` sans jeton (une
   balise `<img>` ne peut pas en envoyer) : le nom aléatoire fait office de
   secret, comme le lien du groupe, et change à chaque nouvel envoi.
+- **Premier groupe sans lien** : sans session, l'accueil (`/bienvenue`)
+  propose de créer un groupe avec son prénom (`POST /api/groups/new`) ; on y
+  entre aussitôt et l'écran affiche le lien à partager. Cette route est
+  ouverte à tous, donc limitée en mémoire par `NewGroupLimiter` : 3 groupes
+  par adresse IP et par heure (`NEW_GROUPS_PER_IP_PER_HOUR`), 20 par jour pour
+  tout le serveur (`NEW_GROUPS_PER_DAY`) ; `0` coupe la création sans lien.
+  L'adresse IP vient de `X-Forwarded-For` posé par Caddy (`trust proxy` limité
+  aux réseaux privés). Derrière un second proxy, tout le monde partage
+  l'adresse de ce proxy : la limite par IP devient une limite commune. Une
+  adresse IPv6 compte pour tout son bloc /64. Quelqu'un qui dispose de
+  plusieurs adresses peut épuiser le plafond du jour : la création depuis
+  l'accueil est alors refusée jusqu'au lendemain (ou au redémarrage de l'API),
+  sans gêner les groupes existants ni la création depuis l'écran Groupes.
+  En développement, le proxy Vite transmet tel quel un `X-Forwarded-For`
+  envoyé par le client : la limite par IP ne vaut que derrière Caddy.
 - **Plusieurs groupes** : l'appareil retient les liens des groupes ouverts. On
   crée un groupe depuis l'app (il faut déjà être dans un groupe ; on y est
   ajouté avec le même prénom), on le renomme, on change son lien
@@ -110,7 +126,7 @@ Détail et commentaires dans [`apps/api/src/db/schema.ts`](apps/api/src/db/schem
 | `recipe_ingredients`    | quantité, unité, précision, sous-partie, facultatif                             |
 | `tags`, `recipe_tags`   | étiquettes libres (« Batch cooking », « Sans four »…)                           |
 | `favorites`             | favoris par personne                                                            |
-| `recipe_notes`          | notes de la famille sur une recette (astuce, variante), signées                 |
+| `recipe_notes`          | notes du groupe sur une recette (astuce, variante), signées                     |
 | `shopping_lists`        | listes de courses d'un groupe                                                   |
 | `shopping_list_recipes` | recettes ajoutées à une liste, avec le nombre de parts voulu                    |
 | `shopping_list_items`   | lignes de la liste : cochée, par qui, quand ; rayon pour le tri                 |
@@ -138,7 +154,7 @@ Règles importantes :
   `recipeDiet()`.
 - **Calendrier France métropolitaine** : `packages/shared/src/ingredients.ts`
   (≈160 ingrédients). Il est inséré au démarrage de l'API s'il manque des
-  lignes ; les ingrédients ajoutés ou modifiés par la famille ne sont jamais
+  lignes ; les ingrédients ajoutés ou modifiés par les groupes ne sont jamais
   écrasés.
 - Le vocabulaire des filtres (types de plat, difficultés, tranches de temps,
   étiquettes suggérées) est dans `packages/shared/src/recipes.ts`.
@@ -177,7 +193,7 @@ recette), plus groupes et courses. Couleurs et typo reprises dans
 Le socle est en place ; les prochaines étapes s'y branchent ainsi :
 
 1. **Recettes et photos** : module `recipes` dans l'API (création, édition,
-   corbeille, notes de la famille), photo compressée en WebP (1600 px, sans
+   corbeille, notes du groupe), photo compressée en WebP (1600 px, sans
    métadonnées) dans `DATA_DIR/photos` ; formulaire et fiche recette côté
    front (`AddRecipeView`, `RecipeView`).
 2. **Accueil saison, recherche, filtres** : remplacer le bloc d'attente de
@@ -254,7 +270,7 @@ s'appliquent toutes seules au démarrage de l'API.
 
 ### 1. DNS
 
-Chez le registrar de `adrien-cassar.fr`, dans la zone DNS :
+Chez le registrar de ton domaine (ici `example.fr`), dans la zone DNS :
 
 | Nom (sous-domaine) | Type   | Valeur                              | TTL  |
 | ------------------ | ------ | ----------------------------------- | ---- |
@@ -262,7 +278,7 @@ Chez le registrar de `adrien-cassar.fr`, dans la zone DNS :
 | `recettes`         | `AAAA` | adresse IPv6 du VPS (s'il en a une) | 3600 |
 
 `curl -4 ifconfig.me` et `curl -6 ifconfig.me` sur le VPS donnent ses adresses.
-Vérifier ensuite depuis n'importe où : `dig +short recettes.adrien-cassar.fr`
+Vérifier ensuite depuis n'importe où : `dig +short recettes.example.fr`
 doit renvoyer l'adresse du VPS. Ne mets l'`AAAA` que si le VPS répond vraiment
 en IPv6 : Let's Encrypt l'essaie en premier.
 
@@ -289,22 +305,21 @@ déploiement SSH au dépôt et clone en `git@github.com:acassar/recettes.git`.
 
 ```bash
 cd /srv/recettes/deploy
-cp .env.example .env              # DOMAIN=recettes.adrien-cassar.fr par défaut
+cp .env.example .env              # puis mets ton domaine dans DOMAIN
 docker compose up -d --build      # premier build : quelques minutes
 docker compose ps                 # api « healthy », web et backup « Up »
 docker compose logs -f web        # « certificate obtained successfully » pour le domaine
 ```
 
-### 4. Créer les groupes
+### 4. Créer un premier groupe
+
+Ouvre le site : l'accueil propose de créer un groupe (nom et prénom) et
+affiche son lien secret, à partager. Les groupes suivants se créent depuis
+l'écran Groupes. En ligne de commande, c'est aussi possible :
 
 ```bash
-docker compose exec api node dist/cli/create-group.js "Nous deux"
-docker compose exec api node dist/cli/create-group.js "Famille"
+docker compose exec api node dist/cli/create-group.js "Mon groupe"
 ```
-
-Chaque commande affiche le lien secret du groupe
-(`https://recettes.adrien-cassar.fr/g/…`) : c'est lui qu'on partage. Les
-groupes suivants peuvent aussi se créer depuis l'app.
 
 ### Mettre à jour
 
@@ -353,7 +368,7 @@ HTTP_PORT=127.0.0.1:8080
 HTTPS_PORT=127.0.0.1:8443
 ```
 
-Puis, côté proxy existant, relayer `recettes.adrien-cassar.fr` vers
+Puis, côté proxy existant, relayer `recettes.example.fr` vers
 `http://127.0.0.1:8080` en laissant passer les WebSockets. Avec nginx :
 
 ```nginx
@@ -371,5 +386,6 @@ location / {
 
 Variables de l'API, à exporter ou à mettre dans `apps/api/.env` (modèle :
 `.env.example`) : `PORT`, `DATA_DIR`, `BACKUP_DIR`,
-`BACKUP_KEEP`, `BACKUP_AT`, `PUBLIC_URL`. En production avec Docker, seul
+`BACKUP_KEEP`, `BACKUP_AT`, `PUBLIC_URL`, `NEW_GROUPS_PER_IP_PER_HOUR`,
+`NEW_GROUPS_PER_DAY`. En production avec Docker, seul
 `deploy/.env` est à remplir (modèle : `deploy/.env.example`).

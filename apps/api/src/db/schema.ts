@@ -2,7 +2,7 @@
  * Modèle de données (SQLite, via Drizzle).
  *
  * Vue d'ensemble :
- *  - groups           : un groupe (« Nous deux », « Famille ») et son lien secret.
+ *  - groups           : un groupe (« Maison », « Club ») et son lien secret.
  *  - members          : les personnes d'un groupe, simple prénom, sans compte.
  *  - ingredients      : catalogue commun d'ingrédients (rayon, régime, saison).
  *  - recipes          : une recette. Elle existe une seule fois, même si elle
@@ -10,8 +10,8 @@
  *  - recipe_groups    : dans quels groupes une recette apparaît (partage =
  *                       même entité ; une copie est une nouvelle recette avec
  *                       `copiedFromRecipeId`).
- *  - recipe_ingredients, recipe_tags, tags, favorites, recipe_notes (notes de la
- *    famille).
+ *  - recipe_ingredients, recipe_tags, tags, favorites, recipe_notes (notes du
+ *    groupe).
  *  - shopping_lists, shopping_list_recipes, shopping_list_items,
  *    shopping_list_item_recipes : les listes
  *    de courses d'un groupe, cochées à plusieurs en temps réel.
@@ -171,7 +171,7 @@ export const recipeIngredients = sqliteTable(
   ],
 )
 
-/** Notes de la famille sur une recette : astuces, variantes, « testée avec… ». */
+/** Notes du groupe sur une recette : astuces, variantes, « testée avec… ». */
 export const recipeNotes = sqliteTable(
   'recipe_notes',
   {

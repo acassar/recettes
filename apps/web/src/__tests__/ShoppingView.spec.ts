@@ -97,7 +97,7 @@ describe('Courses', () => {
       'Légumes',
       'Crèmerie & œufs',
     ])
-    expect(wrapper.text()).toContain('coché par Diane')
+    expect(wrapper.text()).toContain('coché par Bruno')
     expect(wrapper.text()).toContain('22,5 cl')
     expect(wrapper.text()).toContain('1 / 2 dans le panier')
     expect(wrapper.text()).toContain('Gratin de poireaux · 6 p.')
@@ -109,7 +109,7 @@ describe('Courses', () => {
 
     socket.fire('presence', ['m1', 'm2'])
     await flushPromises()
-    expect(wrapper.text()).toContain('Diane fait les courses avec toi')
+    expect(wrapper.text()).toContain('Bruno fait les courses avec toi')
 
     socket.fire('list', { ...list, items: list.items.map((i) => ({ ...i, checked: true })) })
     await flushPromises()
@@ -197,7 +197,7 @@ describe('Courses', () => {
     socket.fire('connect')
     const creme = wrapper.findAll('.shop__toggle')[1]!
     await creme.trigger('click')
-    // Pendant l'envoi, Diane décoche le poireau : ce changement doit rester.
+    // Pendant l'envoi, Bruno décoche le poireau : ce changement doit rester.
     socket.fire('list', {
       ...list,
       items: list.items.map((i) => ({ ...i, checked: false, checkedByMemberId: null })),

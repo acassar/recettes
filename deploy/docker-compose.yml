@@ -11,6 +11,8 @@ services:
     init: true
     environment:
       PUBLIC_URL: https://${DOMAIN:?DOMAIN manquant dans deploy/.env}
+      NEW_GROUPS_PER_IP_PER_HOUR: ${NEW_GROUPS_PER_IP_PER_HOUR:-3}
+      NEW_GROUPS_PER_DAY: ${NEW_GROUPS_PER_DAY:-20}
     volumes:
       - data:/data
 

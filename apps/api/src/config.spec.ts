@@ -21,4 +21,10 @@ describe('loadConfig', () => {
     expect(loadConfig({}).port).toBe(3000)
     expect(loadConfig({}).backupKeep).toBe(14)
   })
+
+  it('vérifie les limites de création de groupe', () => {
+    expect(loadConfig({ NEW_GROUPS_PER_DAY: '0' }).newGroupsPerDay).toBe(0)
+    expect(loadConfig({ NEW_GROUPS_PER_DAY: '' }).newGroupsPerDay).toBe(20)
+    expect(() => loadConfig({ NEW_GROUPS_PER_DAY: '20groupes' })).toThrow('NEW_GROUPS_PER_DAY')
+  })
 })

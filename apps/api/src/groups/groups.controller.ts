@@ -1,20 +1,26 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Ip, Param, Patch, Post, UseGuards } from '@nestjs/common'
 import {
   createMemberSchema,
   groupNameInputSchema,
+  newGroupInputSchema,
   type CreateMemberInput,
   type CreatedGroupDto,
   type GroupDto,
   type GroupNameInput,
   type GroupTokenDto,
   type MemberDto,
+  type NewGroupInput,
 } from '@recettes/shared'
 import { CurrentGroup, CurrentMemberId, GroupTokenGuard } from './group-token.guard.js'
 import { GroupsService, type GroupRow } from './groups.service.js'
+import { NewGroupLimiter } from './new-group-limiter.js'
 
 @Controller('groups')
 export class GroupsController {
-  constructor(private readonly groups: GroupsService) {}
+  constructor(
+    private readonly groups: GroupsService,
+    private readonly limiter: NewGroupLimiter,
+  ) {}
 
   /** Groupe de la session courante (jeton dans l'en-tête). */
   @Get('current')
@@ -36,6 +42,25 @@ export class GroupsController {
   ): CreatedGroupDto {
     const creator = memberId ? this.groups.findMember(current.id, memberId) : undefined
     const created = this.groups.createGroupFrom(body.name, creator)
+    return {
+      group: this.groups.toDto(created.group),
+      token: created.group.token,
+      memberId: created.memberId,
+    }
+  }
+
+  /**
+   * Crée un groupe depuis l'accueil, sans lien : c'est ainsi qu'on démarre.
+   * Ouvert à tous, donc limité (`NewGroupLimiter`) ; la personne qui le crée
+   * en devient le premier membre et reçoit le lien secret à partager.
+   */
+  @Post('new')
+  createFirst(
+    @Ip() ip: string,
+    @Body({ schema: newGroupInputSchema }) body: NewGroupInput,
+  ): CreatedGroupDto {
+    this.limiter.take(ip)
+    const created = this.groups.createGroupWithMember(body.name, body.memberName)
     return {
       group: this.groups.toDto(created.group),
       token: created.group.token,

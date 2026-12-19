@@ -112,7 +112,7 @@ const signature = computed(() => {
   return parts.join(' · ')
 })
 
-/* Notes de la famille */
+/* Notes du groupe */
 const noteText = ref('')
 const noteError = ref<string | null>(null)
 const savingNote = ref(false)
@@ -315,7 +315,7 @@ function back() {
       </p>
 
       <section class="recipe__section">
-        <h2>Notes de la famille</h2>
+        <h2>Notes du groupe</h2>
         <p v-if="!recipe.notes.length" class="muted recipe__no-notes">
           Pas encore de note. Une astuce, une variante testée&nbsp;? Écris-la ici.
         </p>

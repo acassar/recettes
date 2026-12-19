@@ -40,7 +40,7 @@ describe('Fiche recette', () => {
     expect(wrapper.find('h1').text()).toBe('Velouté de potimarron')
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.find('.recipe__hero--empty').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Ajoutée par Diane')
+    expect(wrapper.text()).toContain('Ajoutée par Bruno')
     expect(wrapper.text()).toContain('De saison · sept. → janv.')
     expect(wrapper.text()).toContain('Total35 min')
     expect(wrapper.text()).toContain('Une pointe de muscade.')
@@ -57,7 +57,7 @@ describe('Fiche recette', () => {
     expect(quantities()).toEqual(['1 ½ kg', '3'])
   })
 
-  it('ajoute une note de la famille', async () => {
+  it('ajoute une note du groupe', async () => {
     const fetch = mockGroupFetch((url, init) =>
       init.method === 'POST'
         ? {
@@ -65,7 +65,7 @@ describe('Fiche recette', () => {
             body: {
               id: 'n2',
               text: 'Testée au lait de coco.',
-              member: { id: 'm1', name: 'Adrien', color: '#2F5D3A' },
+              member: { id: 'm1', name: 'Alice', color: '#2F5D3A' },
               createdAt: '2026-12-19T11:00:00.000Z',
             },
           }

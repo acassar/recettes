@@ -172,7 +172,7 @@ async function regenerate() {
         v-model="newName"
         class="field"
         autocomplete="off"
-        placeholder="Famille, Amis…"
+        placeholder="Maison, Amis, Club de cuisine…"
         :aria-invalid="createError ? 'true' : undefined"
         aria-describedby="group-name-error"
       />

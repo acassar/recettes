@@ -49,10 +49,10 @@ describe('Recettes (e2e)', () => {
     photosDir = mkdtempSync(join(tmpdir(), 'recettes-photos-'))
     const db = openReadyDatabase(':memory:')
     const groups = new GroupsService(db)
-    const nousDeux = groups.createGroup('Nous deux')
-    const diane = groups.addMember(nousDeux, 'Diane')
-    headers = { 'X-Group-Token': nousDeux.token, 'X-Member-Id': diane.id }
-    otherGroupHeaders = { 'X-Group-Token': groups.createGroup('Famille').token }
+    const nousDeux = groups.createGroup('Maison')
+    const bruno = groups.addMember(nousDeux, 'Bruno')
+    headers = { 'X-Group-Token': nousDeux.token, 'X-Member-Id': bruno.id }
+    otherGroupHeaders = { 'X-Group-Token': groups.createGroup('Club').token }
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(DB)
       .useValue(db)
@@ -80,8 +80,8 @@ describe('Recettes (e2e)', () => {
       diet: 'vegan',
       tags: ['Réconfort'],
       photoUrl: null,
-      createdBy: { name: 'Diane' },
-      groups: [{ name: 'Nous deux' }],
+      createdBy: { name: 'Bruno' },
+      groups: [{ name: 'Maison' }],
       deletedAt: null,
     })
     expect(recipe.seasonMonths).toContain(11)
@@ -154,14 +154,14 @@ describe('Recettes (e2e)', () => {
     await request(server).get(`/api/recipes/${recipe.id}`).expect(401)
   })
 
-  it('ajoute et retire des notes de la famille', async () => {
+  it('ajoute et retire des notes du groupe', async () => {
     const recipe = await create()
     const note = await request(server)
       .post(`/api/recipes/${recipe.id}/notes`)
       .set(headers)
       .send({ text: '  Une pointe de muscade.  ' })
       .expect(201)
-    expect(note.body).toMatchObject({ text: 'Une pointe de muscade.', member: { name: 'Diane' } })
+    expect(note.body).toMatchObject({ text: 'Une pointe de muscade.', member: { name: 'Bruno' } })
 
     const fetched = await request(server).get(`/api/recipes/${recipe.id}`).set(headers)
     expect(fetched.body.notes).toHaveLength(1)

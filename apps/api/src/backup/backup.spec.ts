@@ -14,7 +14,7 @@ describe('sauvegarde', () => {
   it('copie la base et les photos, puis ne garde que les plus récentes', async () => {
     const root = mkdtempSync(join(tmpdir(), 'recettes-backup-'))
     const db = openReadyDatabase(join(root, 'data', 'recettes.db'))
-    new GroupsService(db).createGroup('Nous deux')
+    new GroupsService(db).createGroup('Maison')
     const photosDir = join(root, 'data', 'photos')
     mkdirSync(photosDir, { recursive: true })
     writeFileSync(join(photosDir, 'plat.webp'), 'image')
@@ -29,7 +29,7 @@ describe('sauvegarde', () => {
     const last = join(backupDir, '2026-12-19T03-00-00Z')
     expect(existsSync(join(last, 'photos', 'plat.webp'))).toBe(true)
     const copy = new Database(join(last, 'recettes.db'), { readonly: true })
-    expect(copy.prepare('select name from groups').all()).toEqual([{ name: 'Nous deux' }])
+    expect(copy.prepare('select name from groups').all()).toEqual([{ name: 'Maison' }])
     copy.close()
   })
 

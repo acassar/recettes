@@ -24,9 +24,9 @@ describe('puces de filtres', () => {
     const people = filterSections(ctx).find((s) => s.id === 'personnes')!
     expect(people.options.map((o) => o.label)).toEqual([
       'Mes favoris',
-      'Favoris de Diane',
+      'Favoris de Bruno',
       'Ajoutées par moi',
-      'Ajoutée par Diane',
+      'Ajoutée par Bruno',
     ])
   })
 
