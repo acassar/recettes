@@ -44,4 +44,21 @@ describe('GroupsService', () => {
     expect(service.findMember(a.id, m.id)?.name).toBe('Adrien')
     expect(service.findMember(b.id, m.id)).toBeUndefined()
   })
+
+  it('crée un groupe depuis l’app avec la personne qui le crée', () => {
+    const nous = service.createGroup('Nous deux')
+    const adrien = service.findMember(nous.id, service.addMember(nous, 'Adrien').id)
+    const { group, memberId } = service.createGroupFrom('Famille', adrien)
+    expect(service.toDto(group).members).toMatchObject([{ id: memberId, name: 'Adrien' }])
+    expect(service.createGroupFrom('Amis').memberId).toBeNull()
+  })
+
+  it('renomme un groupe et change son lien', () => {
+    const group = service.createGroup('Nous')
+    expect(service.rename(group, ' Nous deux ').name).toBe('Nous deux')
+    const renewed = service.regenerateToken(group)
+    expect(renewed.token).not.toBe(group.token)
+    expect(service.findByToken(group.token)).toBeUndefined()
+    expect(service.getByToken(renewed.token).name).toBe('Nous deux')
+  })
 })
