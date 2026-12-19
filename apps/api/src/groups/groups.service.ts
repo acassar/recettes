@@ -20,6 +20,8 @@ export function toMemberDto(m: MemberRow): MemberDto {
 
 @Injectable()
 export class GroupsService {
+  private readonly tokenListeners: ((groupId: string) => void)[] = []
+
   constructor(@Inject(DB) private readonly db: Db) {}
 
   createGroup(name: string): GroupRow {
@@ -53,12 +55,22 @@ export class GroupsService {
 
   /** Change le lien secret : l'ancien lien ne marche plus, pour personne. */
   regenerateToken(group: GroupRow): GroupRow {
-    return this.db
+    const renewed = this.db
       .update(groups)
       .set({ token: generateGroupToken() })
       .where(eq(groups.id, group.id))
       .returning()
       .get()
+    for (const listener of this.tokenListeners) listener(group.id)
+    return renewed
+  }
+
+  /**
+   * Prévient quand le lien d'un groupe change. Sert au temps réel, qui ne
+   * vérifie le jeton qu'à la connexion et doit couper les connexions ouvertes.
+   */
+  onTokenRegenerated(listener: (groupId: string) => void): void {
+    this.tokenListeners.push(listener)
   }
 
   findByToken(token: string): GroupRow | undefined {

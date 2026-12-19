@@ -41,6 +41,7 @@ apps/
     src/db/         schéma, ouverture de la base, migrations au démarrage
     src/groups/     groupes, membres, garde « jeton de groupe »
     src/ingredients/catalogue d'ingrédients
+    src/shopping/   liste de courses du groupe, temps réel (Socket.IO)
     src/backup/     sauvegarde à chaud
     src/cli/        scripts : migrate, create-group, backup
     drizzle/        migrations SQL générées (versionnées)
@@ -159,11 +160,37 @@ Le socle est en place ; les prochaines étapes s'y branchent ainsi :
    filtres (vocabulaire déjà dans `@recettes/shared`).
 3. **Groupes** : partager / copier une recette vers un autre groupe, passer d'un
    groupe à l'autre, régénérer un lien, créer un groupe depuis l'app.
-4. **Courses en temps réel** : passerelle WebSocket (`@nestjs/websockets` +
-   Socket.IO) par liste, coches diffusées à toutes les personnes connectées ;
-   `ShoppingView`.
+4. **Courses en temps réel** : API faite (voir « Liste de courses » plus bas) ;
+   reste l'écran `ShoppingView` et le bouton « Ajouter aux courses ».
 5. **Déploiement sur le VPS** : l'API sert le build du front, Docker ou
    systemd, HTTPS, cron de sauvegarde.
+
+## Liste de courses
+
+Chaque groupe a **une liste en cours** (`/api/shopping-list`, derrière
+`GroupTokenGuard`) :
+
+- **Ajouter une recette** (`POST /recipes`, `{ recipeId, servings? }`) : les
+  quantités sont mises à l'échelle des parts voulues ; renvoyer la même recette
+  change ses parts. Les ingrédients facultatifs ne sont pas ajoutés.
+- Un même ingrédient dans la même unité, venant de plusieurs recettes, tient sur
+  **une ligne** (« Oignon · 2 · Gratin, Velouté »). Retirer une recette
+  (`DELETE /recipes/:id`) enlève seulement ce qu'elle apportait (table
+  `shopping_list_item_recipes` : la part de chaque recette dans chaque ligne). Une ligne déjà
+  cochée redevient à acheter si une nouvelle recette en redemande.
+- **Articles libres** (`POST /items`, `{ label }`) : rangés dans le rayon de
+  l'ingrédient du catalogue s'ils portent son nom, sinon dans « Autres ».
+- **Cocher** (`PATCH /items/:id`, `{ checked }`) signe la coche avec la personne
+  courante ; **retirer** une ligne (`DELETE /items/:id`) ; **vider**
+  (`POST /clear`) archive la liste et en commence une nouvelle.
+- **Temps réel** : Socket.IO sur `/api/socket.io`. Le client envoie
+  `auth: { token, memberId }` ; le serveur vérifie le jeton comme le garde, puis
+  envoie `list` (liste complète) à la connexion et après chaque modification,
+  et `presence` (personnes qui ont la liste ouverte). Le canal ne reçoit rien :
+  toutes les modifications passent par HTTP. En production, le proxy HTTPS doit
+  laisser passer les WebSockets sur `/api/socket.io`. Le jeton n'étant vérifié
+  qu'à la connexion, régénérer un lien coupe les connexions ouvertes du groupe
+  (`GroupsService.onTokenRegenerated`).
 
 ## Sauvegardes
 
