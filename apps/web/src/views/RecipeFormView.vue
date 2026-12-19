@@ -21,6 +21,8 @@ import {
 import { ApiError, api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
 import IngredientPicker from '@/components/IngredientPicker.vue'
+import ReplaceableIngredient from '@/components/ReplaceableIngredient.vue'
+import { isSeasonalProduce } from '@/recipes/format'
 import { shrinkPhoto } from '@/recipes/photo'
 
 /** Sans `id` : nouvelle recette. Avec : modification. */
@@ -199,8 +201,7 @@ function fill(r: RecipeDto) {
             catalog.value.find((c) => c.id === s.ingredientId) ?? {
               id: s.ingredientId,
               name: s.name,
-              // Un remplaçant est un fruit, un légume ou une herbe.
-              category: i.category ?? 'legume',
+              category: s.category,
               diet: i.diet ?? 'vegan',
               seasonMonths: s.seasonMonths,
             },
@@ -293,6 +294,12 @@ const filledRows = () => rows.value.filter((r) => r.ingredient || r.search.trim(
 /** Lignes encore hors catalogue (après rapprochement des écritures proches). */
 const unlistedRows = () => filledRows().filter((r) => !r.ingredient)
 
+/** Le remplacement hors saison vaut pour un produit précis : on l'oublie si on en change. */
+function resetReplacement(row: IngredientRow) {
+  row.replaceable = null
+  row.substitutes = []
+}
+
 function buildInput(): RecipeInput | FieldProblem {
   const times = [
     ['prep', 'préparation', prep.value],
@@ -315,6 +322,13 @@ function buildInput(): RecipeInput | FieldProblem {
       message: `La quantité de « ${badQty.search.trim()} » n'est pas un nombre.`,
     }
   }
+  const noSubstitute = filled.find((r) => r.replaceable === 'liste' && !r.substitutes.length)
+  if (noSubstitute) {
+    return {
+      field: `ingredient-${noSubstitute.key}`,
+      message: `Choisis au moins un remplaçant pour « ${noSubstitute.search.trim()} », ou repasse-le en « Indispensable ».`,
+    }
+  }
   return {
     title: title.value,
     description: description.value,
@@ -335,7 +349,7 @@ function buildInput(): RecipeInput | FieldProblem {
       section: r.section,
       optional: r.optional,
       replaceable: r.replaceable,
-      substituteIds: r.substitutes.map((s) => s.id),
+      substituteIds: r.replaceable === 'liste' ? r.substitutes.map((s) => s.id) : [],
     })),
     tags: tags.value,
   }
@@ -643,6 +657,7 @@ function cancel() {
               :input-id="fieldId(`ingredient-${row.key}`)"
               :error-id="errorIdFor(`ingredient-${row.key}`)"
               @created="onCreated"
+              @update:model-value="(i) => i || resetReplacement(row)"
             />
             <div class="form__row-line">
               <input
@@ -683,6 +698,15 @@ function cancel() {
               <input v-model="row.optional" type="checkbox" />
               Facultatif
             </label>
+            <ReplaceableIngredient
+              v-if="row.ingredient && isSeasonalProduce(row.ingredient)"
+              v-model:replaceable="row.replaceable"
+              v-model:substitutes="row.substitutes"
+              :ingredient="row.ingredient"
+              :catalog="catalog"
+              :label="row.ingredient.name"
+              @created="onCreated"
+            />
             <p
               v-for="f in [`ingredient-${row.key}`, `qty-${row.key}`].filter((f) => errorFor(f))"
               :id="errorIdFor(f)"

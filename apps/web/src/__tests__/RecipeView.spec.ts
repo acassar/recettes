@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -6,7 +6,8 @@ import { routes } from '@/router'
 import RecipeView from '@/views/RecipeView.vue'
 import { STORAGE_KEY } from '@/stores/session'
 import { group, mockFetch } from './helpers'
-import { recipe } from './recipes'
+import type { RecipeDto, RecipeSubstituteDto } from '@recettes/shared'
+import { catalog, recipe } from './recipes'
 
 async function mountView() {
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -44,6 +45,72 @@ describe('Fiche recette', () => {
     expect(wrapper.text()).toContain('De saison · sept. → janv.')
     expect(wrapper.text()).toContain('Total35 min')
     expect(wrapper.text()).toContain('Une pointe de muscade.')
+  })
+
+  describe('légume remplaçable', () => {
+    const courgette: RecipeSubstituteDto = {
+      ingredientId: 'i9',
+      name: 'Courgette',
+      category: 'legume',
+      seasonMonths: [6, 7, 8, 9],
+    }
+    const withPotimarron = (line: Partial<RecipeDto['ingredients'][number]>) => {
+      const r = recipe()
+      r.ingredients[0] = { ...r.ingredients[0]!, ...line }
+      return r
+    }
+    const replaceText = (wrapper: Awaited<ReturnType<typeof mountView>>['wrapper']) =>
+      wrapper.get('.recipe__replace').text()
+
+    afterEach(() => vi.useRealTimers())
+
+    it('suggère le remplaçant de saison', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 6, 10))
+      mockGroupFetch(() => ({
+        body: withPotimarron({ replaceable: 'liste', substitutes: [courgette] }),
+      }))
+      const { wrapper } = await mountView()
+      expect(replaceText(wrapper)).toBe('Hors saison : prends plutôt courgette')
+      expect(wrapper.find('.recipe__replace--swap').exists()).toBe(true)
+    })
+
+    it('donne les remplaçants quand le produit est de saison', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 11, 10))
+      mockGroupFetch(() => ({
+        body: withPotimarron({ replaceable: 'liste', substitutes: [courgette] }),
+      }))
+      const { wrapper } = await mountView()
+      expect(replaceText(wrapper)).toBe('ou courgette')
+      expect(wrapper.find('.recipe__replace--swap').exists()).toBe(false)
+    })
+
+    it('propose des légumes de saison du catalogue', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 6, 10))
+      mockGroupFetch((url) =>
+        url === '/api/ingredients'
+          ? {
+              body: [
+                ...catalog,
+                {
+                  id: 'i9',
+                  name: 'Courgette',
+                  category: 'legume',
+                  diet: 'vegan',
+                  seasonMonths: [6, 7, 8, 9],
+                },
+              ],
+            }
+          : { body: withPotimarron({ replaceable: 'saison' }) },
+      )
+      const { wrapper } = await mountView()
+      await flushPromises()
+      expect(replaceText(wrapper)).toBe(
+        'Hors saison : remplace par tout autre légume de saison (courgette…)',
+      )
+    })
   })
 
   it('ajuste les quantités au nombre de parts', async () => {

@@ -36,6 +36,22 @@ export const INGREDIENT_CATEGORY_LABELS: Record<IngredientCategory, string> = {
   autre: 'Autres',
 }
 
+/** Rayons des produits frais, les seuls qui ont une saison. */
+export const PRODUCE_CATEGORIES: readonly IngredientCategory[] = ['legume', 'fruit', 'herbe']
+
+/**
+ * Masque d'un remplaçant pour le calcul de saison (`SeasonalLine.substituteMasks`).
+ * Un produit frais sans mois connus (ajouté par un groupe) n'apporte aucun
+ * mois ; un produit sans saison (conserve, surgelé) vaut toute l'année.
+ */
+export function substituteSeasonMask(i: {
+  seasonMask: number | null
+  category: IngredientCategory
+}): number | null {
+  if (i.seasonMask === null && PRODUCE_CATEGORIES.includes(i.category)) return 0
+  return i.seasonMask
+}
+
 /** Ingrédient du catalogue de départ (inséré au démarrage de l'API s'il manque). */
 export interface CatalogIngredient {
   name: string

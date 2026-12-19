@@ -6,6 +6,7 @@ import {
   UNKNOWN_INGREDIENT,
   recipePhotoUrl,
   recipeSeasonMask,
+  substituteSeasonMask,
   totalMinutes,
   type RecipeSummaryDto,
 } from '@recettes/shared'
@@ -91,11 +92,15 @@ export class SearchService {
     const seasonMasks = new Map(
       substituteIds.length
         ? this.db
-            .select({ id: ingredients.id, seasonMask: ingredients.seasonMask })
+            .select({
+              id: ingredients.id,
+              seasonMask: ingredients.seasonMask,
+              category: ingredients.category,
+            })
             .from(ingredients)
             .where(inArray(ingredients.id, substituteIds))
             .all()
-            .map((i) => [i.id, i.seasonMask] as const)
+            .map((i) => [i.id, substituteSeasonMask(i)] as const)
         : [],
     )
 

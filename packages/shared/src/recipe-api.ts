@@ -174,6 +174,7 @@ export interface RecipeIngredientDto {
 export interface RecipeSubstituteDto {
   ingredientId: string
   name: string
+  category: IngredientCategory
   seasonMonths: Month[] | null
 }
 

@@ -1,4 +1,11 @@
-import { ALL_MONTHS, currentMonth, type Month, type RecipeIngredientDto } from '@recettes/shared'
+import {
+  ALL_MONTHS,
+  currentMonth,
+  type IngredientCategory,
+  type IngredientDto,
+  type Month,
+  type RecipeIngredientDto,
+} from '@recettes/shared'
 
 const SHORT_MONTHS: Record<Month, string> = {
   1: 'janv.',
@@ -53,4 +60,49 @@ export function isSeasonalNow(
 ): boolean {
   const months = ingredient.seasonMonths
   return months !== null && months.length < 12 && months.includes(month)
+}
+
+/** Fruit, légume ou herbe à saison limitée : le seul qu'on remplace « hors saison ». */
+export function isSeasonalProduce(ingredient: { seasonMonths: readonly Month[] | null }): boolean {
+  const months = ingredient.seasonMonths
+  return months !== null && months.length < 12
+}
+
+const PRODUCE_NOUNS: Partial<Record<IngredientCategory, string>> = {
+  legume: 'légume',
+  fruit: 'fruit',
+  herbe: 'herbe',
+}
+
+/** « tout autre légume de saison », « toute autre herbe de saison »… */
+export function anySeasonalLabel(category: IngredientCategory): string {
+  const noun = PRODUCE_NOUNS[category] ?? 'produit'
+  return noun === 'herbe' ? `toute autre ${noun} de saison` : `tout autre ${noun} de saison`
+}
+
+/**
+ * Remplaçants à proposer pour un produit : même rayon, à saison limitée, en
+ * commençant par ceux qui couvrent le plus de mois où il manque.
+ * Avec `month`, seulement ceux de saison ce mois-là.
+ */
+export function substituteSuggestions(
+  ingredient: Pick<IngredientDto, 'id' | 'category' | 'seasonMonths'>,
+  catalog: readonly IngredientDto[],
+  opts: { exclude?: readonly string[]; month?: Month; limit?: number } = {},
+): IngredientDto[] {
+  const own = new Set(ingredient.seasonMonths ?? [])
+  const missing = ALL_MONTHS.filter((m) => !own.has(m))
+  const exclude = new Set([ingredient.id, ...(opts.exclude ?? [])])
+  const covered = (i: IngredientDto) => missing.filter((m) => i.seasonMonths!.includes(m)).length
+  return catalog
+    .filter(
+      (i) =>
+        i.category === ingredient.category &&
+        !exclude.has(i.id) &&
+        isSeasonalProduce(i) &&
+        (opts.month === undefined || i.seasonMonths!.includes(opts.month)) &&
+        (opts.month !== undefined || covered(i) > 0),
+    )
+    .sort((a, b) => covered(b) - covered(a) || a.name.localeCompare(b.name, 'fr'))
+    .slice(0, opts.limit ?? 5)
 }
