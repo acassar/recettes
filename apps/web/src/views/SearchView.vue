@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   SORTS,
@@ -32,18 +32,31 @@ const results = computed(() => searchRecipes(recipes.summaries, filters.value, m
 const chips = computed(() => activeOptions(filters.value, ctx.value))
 const activeCount = computed(() => countActiveFilters(filters.value))
 
-function update(f: SearchFilters) {
-  void router.replace({ query: filtersToQuery(f) })
-}
-
 // Le champ texte suit l'adresse, avec un court délai pour ne pas réécrire
 // l'historique à chaque lettre.
 const text = ref(filters.value.q)
 let timer: ReturnType<typeof setTimeout> | undefined
-watch(text, (q) => {
+
+/** Filtres de l'adresse, avec le texte en cours de frappe (pas encore écrit dans l'adresse). */
+function current(): SearchFilters {
+  return { ...filters.value, q: text.value }
+}
+
+function update(f: SearchFilters) {
   clearTimeout(timer)
-  timer = setTimeout(() => update({ ...filters.value, q }), 200)
+  void router.replace({ name: 'search', query: filtersToQuery(f) })
+}
+
+watch(text, () => {
+  clearTimeout(timer)
+  timer = setTimeout(() => update(current()), 200)
 })
+onBeforeUnmount(() => clearTimeout(timer))
+
+const filtersLink = computed(() => ({
+  name: 'search-filters',
+  query: filtersToQuery({ ...filters.value, q: text.value }),
+}))
 watch(
   () => filters.value.q,
   (q) => {
@@ -52,7 +65,7 @@ watch(
 )
 
 function setSort(event: Event) {
-  update({ ...filters.value, sort: (event.target as HTMLSelectElement).value as SortId })
+  update({ ...current(), sort: (event.target as HTMLSelectElement).value as SortId })
 }
 
 function clearAll() {
@@ -83,7 +96,7 @@ onMounted(() => {
 
     <div class="search__chips">
       <RouterLink
-        :to="{ name: 'search-filters', query: route.query }"
+        :to="filtersLink"
         class="search__filters"
         :class="{ 'search__filters--on': activeCount > 0 }"
       >
@@ -107,7 +120,7 @@ onMounted(() => {
         type="button"
         class="search__chip"
         :aria-label="`Retirer le filtre ${chip.label}`"
-        @click="update(chip.toggle(filters))"
+        @click="update(chip.toggle(current()))"
       >
         {{ chip.label }} <span aria-hidden="true">×</span>
       </button>

@@ -176,5 +176,15 @@ export function activeOptions(f: SearchFilters, ctx: FilterContext): FilterOptio
   // Une étiquette choisie hors des listes (lien partagé) reste visible et retirable.
   const shownTags = new Set(fromSections.filter((o) => o.key.startsWith('tags:')).map((o) => o.key))
   const extraTags = f.tags.map(tagOption).filter((o) => !shownTags.has(o.key))
-  return [...fromSections, ...extraTags, ...ingredientOptions(f, ctx)]
+  // Personne d'un autre groupe (lien partagé) : la puce reste là pour pouvoir la retirer.
+  const known = new Set(ctx.members.map((m) => m.id))
+  const unknownPeople = [
+    ...f.favoriteOf
+      .filter((id) => !known.has(id))
+      .map((id) => listOption('favoriteOf', id, 'Favoris d’une personne inconnue')),
+    ...f.addedBy
+      .filter((id) => !known.has(id))
+      .map((id) => listOption('addedBy', id, 'Ajoutée par une personne inconnue')),
+  ]
+  return [...fromSections, ...extraTags, ...unknownPeople, ...ingredientOptions(f, ctx)]
 }

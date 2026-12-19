@@ -16,30 +16,37 @@ export const useRecipesStore = defineStore('recipes', () => {
   const error = ref<string | null>(null)
   /** Lien du groupe dont les recettes sont en mémoire. */
   const loadedFor = ref<string | null>(null)
-  let pending: Promise<void> | null = null
+  let pending: { token: string | null; promise: Promise<void> } | null = null
 
   const loaded = computed(() => loadedFor.value !== null && loadedFor.value === session.token)
 
   /** Charge les recettes (une seule fois par groupe, sauf `force`). */
   async function load(force = false): Promise<void> {
     if (!force && loaded.value) return
-    if (pending) return pending
+    const token = session.token
+    if (pending?.token === token) return pending.promise
+    if (loadedFor.value !== token) summaries.value = []
     loading.value = true
     error.value = null
-    const token = session.token
-    pending = api<RecipeSummaryDto[]>('/search/recipes')
+    // Un changement de groupe pendant le chargement rend la réponse caduque.
+    const isCurrent = () => pending?.promise === promise && session.token === token
+    const promise: Promise<void> = api<RecipeSummaryDto[]>('/search/recipes')
       .then((list) => {
+        if (!isCurrent()) return
         summaries.value = list
         loadedFor.value = token
       })
       .catch((e: unknown) => {
+        if (!isCurrent()) return
         error.value = e instanceof ApiError ? e.message : 'Impossible de charger les recettes.'
       })
       .finally(() => {
+        if (pending?.promise !== promise) return
         loading.value = false
         pending = null
       })
-    return pending
+    pending = { token, promise }
+    return promise
   }
 
   /** Tous les ingrédients présents dans les recettes du groupe, par ordre alphabétique. */

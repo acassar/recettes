@@ -47,16 +47,16 @@ function apply() {
 // Ingrédients avec / sans : saisie avec suggestions parmi ceux des recettes du groupe.
 const ingredientText = ref('')
 const suggestions = computed(() => {
-  const term = normalizeText(ingredientText.value)
-  if (!term) return []
+  const terms = normalizeText(ingredientText.value).split(/\s+/).filter(Boolean)
+  if (terms.length === 0) return []
   const chosen = new Set([...draft.value.withIngredients, ...draft.value.withoutIngredients])
   return recipes.usedIngredients
     .filter((i) => !chosen.has(i.id))
-    .filter((i) =>
-      normalizeText(i.name)
-        .split(/\s+/)
-        .some((w) => w.startsWith(term)),
-    )
+    .filter((i) => {
+      // Chaque mot tapé doit commencer un mot du nom : « pomme d » trouve « Pomme de terre ».
+      const words = normalizeText(i.name).split(/\s+/)
+      return terms.every((t) => words.some((w) => w.startsWith(t)))
+    })
     .slice(0, 6)
 })
 

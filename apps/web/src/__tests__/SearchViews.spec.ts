@@ -8,7 +8,7 @@ import HomeView from '@/views/HomeView.vue'
 import SearchFiltersView from '@/views/SearchFiltersView.vue'
 import SearchView from '@/views/SearchView.vue'
 import FavoritesView from '@/views/FavoritesView.vue'
-import { mockFetch, sampleRecipes, setReadySession } from './helpers'
+import { mockFetch, sampleRecipes, setReadySession, summary } from './helpers'
 
 const ingredients = [
   {
@@ -127,6 +127,27 @@ describe('Recherche', () => {
     ])
   })
 
+  it('garde le texte en cours de frappe en retirant un filtre ou en ouvrant les filtres', async () => {
+    serve()
+    const { wrapper, router } = await mountAt(SearchView, '/recherche?q=gratin&regime=vegetarien')
+    await wrapper.find('input').setValue('pot')
+    expect(wrapper.find('.search__filters').attributes('href')).toBe(
+      '/recherche/filtres?q=pot&regime=vegetarien',
+    )
+    await wrapper.find('.search__chip').trigger('click')
+    await flushPromises()
+    vi.advanceTimersByTime(250)
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ q: 'pot' })
+    expect(wrapper.find('input').element.value).toBe('pot')
+  })
+
+  it('montre un filtre de personne inconnue pour pouvoir le retirer', async () => {
+    serve()
+    const { wrapper } = await mountAt(SearchView, '/recherche?favori=m9')
+    expect(wrapper.find('.search__chip').text()).toContain('Favoris d’une personne inconnue')
+  })
+
   it('propose de tout effacer quand rien ne correspond', async () => {
     serve()
     const { wrapper, router } = await mountAt(SearchView, '/recherche?q=chocolat&tri=alpha')
@@ -166,6 +187,16 @@ describe('Filtres', () => {
     await suggestion.findAll('button')[1]!.trigger('click')
     expect(wrapper.text()).toContain('Sans navet')
     expect(wrapper.find('.filters__apply').text()).toBe('Voir 3 recettes')
+  })
+
+  it('suggère un ingrédient en plusieurs mots', async () => {
+    serve([
+      ...sampleRecipes(),
+      summary({ ingredients: [{ id: 'pdt', name: 'Pomme de terre', optional: false }] }),
+    ])
+    const { wrapper } = await mountAt(SearchFiltersView, '/recherche/filtres')
+    await wrapper.find('.filters__ingredient input').setValue('pomme de t')
+    expect(wrapper.find('.suggestion').text()).toContain('Pomme de terre')
   })
 
   it('Effacer garde le texte cherché', async () => {
