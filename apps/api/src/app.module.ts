@@ -3,6 +3,7 @@ import { DatabaseModule } from './db/database.module.js'
 import { GroupsModule } from './groups/groups.module.js'
 import { HealthController } from './health/health.controller.js'
 import { IngredientsModule } from './ingredients/ingredients.module.js'
+import { SearchModule } from './search/search.module.js'
 import { SharingModule } from './sharing/sharing.module.js'
 import { ShoppingModule } from './shopping/shopping.module.js'
 
@@ -11,7 +12,14 @@ import { ShoppingModule } from './shopping/shopping.module.js'
  * temps réel) s'ajoutent ici ; chacun protège ses routes avec `GroupTokenGuard`.
  */
 @Module({
-  imports: [DatabaseModule, GroupsModule, IngredientsModule, SharingModule, ShoppingModule],
+  imports: [
+    DatabaseModule,
+    GroupsModule,
+    IngredientsModule,
+    SearchModule,
+    SharingModule,
+    ShoppingModule,
+  ],
   controllers: [HealthController],
 })
 export class AppModule {}
