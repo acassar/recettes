@@ -40,7 +40,10 @@ export class ShoppingGateway implements OnGatewayConnection, OnGatewayDisconnect
   constructor(
     private readonly groups: GroupsService,
     private readonly shopping: ShoppingService,
-  ) {}
+  ) {
+    // Le jeton n'est vérifié qu'à la connexion : un lien changé coupe les connexions ouvertes.
+    groups.onTokenRegenerated((groupId) => this.disconnectGroup(groupId))
+  }
 
   async handleConnection(client: ShoppingSocket): Promise<void> {
     const auth = (client.handshake.auth ?? {}) as Partial<ShoppingSocketAuth>
@@ -73,10 +76,7 @@ export class ShoppingGateway implements OnGatewayConnection, OnGatewayDisconnect
     this.server.to(room(groupId)).emit('list', list)
   }
 
-  /**
-   * Coupe les connexions du groupe, à appeler quand son lien est régénéré :
-   * le jeton n'est vérifié qu'à la connexion.
-   */
+  /** Coupe les connexions du groupe (lien régénéré). */
   disconnectGroup(groupId: string): void {
     this.server.in(room(groupId)).disconnectSockets(true)
   }

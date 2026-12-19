@@ -13,7 +13,6 @@ import { loadConfig } from '../src/config.js'
 import { openReadyDatabase, type Db } from '../src/db/database.js'
 import { ingredients, recipeIngredients, recipes } from '../src/db/schema.js'
 import { GroupsService } from '../src/groups/groups.service.js'
-import { ShoppingGateway } from '../src/shopping/shopping.gateway.js'
 
 type Line = [name: string, quantity: number | null, unit: string | null, optional?: boolean]
 
@@ -291,7 +290,10 @@ describe('Liste de courses (e2e)', () => {
       const socket = connect({ token, memberId: adrien })
       await next(socket, 'list')
       const closed = next(socket, 'disconnect')
-      app.get(ShoppingGateway).disconnectGroup(groupId)
+      await request(app.getHttpServer())
+        .post('/api/groups/current/token')
+        .set('X-Group-Token', token)
+        .expect(200)
       await closed
       expect(socket.connected).toBe(false)
     })
