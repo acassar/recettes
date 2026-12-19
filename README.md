@@ -158,6 +158,14 @@ recette), plus groupes et courses. Couleurs et typo reprises dans
 560 px au plus sur ordinateur, barre de navigation en bas, cibles tactiles de
 44 px minimum.
 
+- **Accueil** : recettes de saison du mois (recette de la semaine, puces des
+  fruits et légumes du moment présents dans ces recettes, raccourcis « Envie
+  de… »).
+- **Recherche** (`/recherche`) : texte libre, puces des filtres actifs, tri.
+- **Filtres** (`/recherche/filtres`) : plein écran, compteur « Voir N recettes »
+  en direct, appliqués au clic. Les rubriques sont décrites dans
+  `apps/web/src/utils/filterOptions.ts`.
+
 ### Feuille de route
 
 Le socle est en place ; les prochaines étapes s'y branchent ainsi :
