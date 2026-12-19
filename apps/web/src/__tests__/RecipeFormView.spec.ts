@@ -117,6 +117,45 @@ describe('Formulaire de recette', () => {
     wrapper.unmount()
   })
 
+  it('rend un légume remplaçable hors saison', async () => {
+    let sent: { ingredients: unknown[] } | undefined
+    const courgette = {
+      id: 'i9',
+      name: 'Courgette',
+      category: 'legume' as const,
+      diet: 'vegan' as const,
+      seasonMonths: [6, 7, 8, 9] as const,
+    }
+    mockGroupFetch((url, init) => {
+      if (url === '/api/ingredients') return { body: [...catalog, courgette] }
+      if (init.method === 'PUT') {
+        sent = JSON.parse(String(init.body))
+        return { body: recipe() }
+      }
+      return { body: recipe() }
+    })
+    const { wrapper } = await mountView('r1')
+    // Seul le potimarron (saison limitée) propose un remplacement, pas l'oignon.
+    expect(wrapper.findAll('.replace')).toHaveLength(1)
+    expect(wrapper.get('.replace').text()).toContain('De saison : sept. → janv.')
+    const choice = (label: string) =>
+      wrapper.findAll('.replace__choice').find((b) => b.text() === label)!
+    expect(choice('Indispensable').attributes('aria-pressed')).toBe('true')
+
+    await choice('Remplaçants au choix').trigger('click')
+    expect(wrapper.get('.replace__result').text()).toBe('Choisis au moins un remplaçant.')
+    await wrapper.get('.replace__suggestion').trigger('click')
+    expect(wrapper.get('.replace__tag').text()).toBe('Courgette')
+    expect(wrapper.get('.replace__result').text()).toBe(
+      'Avec ces remplaçants, de saison : juin → janv.',
+    )
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(sent?.ingredients[0]).toMatchObject({ replaceable: 'liste', substituteIds: ['i9'] })
+    wrapper.unmount()
+  })
+
   it('signale un temps qui n’est pas un nombre', async () => {
     mockGroupFetch(() => ({ body: catalog }))
     const { wrapper } = await mountView()

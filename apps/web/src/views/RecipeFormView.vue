@@ -20,6 +20,8 @@ import {
 import { ApiError, api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
 import IngredientPicker from '@/components/IngredientPicker.vue'
+import ReplaceableIngredient from '@/components/ReplaceableIngredient.vue'
+import { isSeasonalProduce } from '@/recipes/format'
 import { shrinkPhoto } from '@/recipes/photo'
 
 /** Sans `id` : nouvelle recette. Avec : modification. */
@@ -282,7 +284,7 @@ function buildInput(): RecipeInput | string {
       section: r.section,
       optional: r.optional,
       replaceable: r.replaceable,
-      substituteIds: r.substitutes.map((s) => s.id),
+      substituteIds: r.replaceable === 'liste' ? r.substitutes.map((s) => s.id) : [],
     })),
     tags: tags.value,
   }
@@ -514,6 +516,15 @@ function cancel() {
               <input v-model="row.optional" type="checkbox" />
               Facultatif
             </label>
+            <ReplaceableIngredient
+              v-if="row.ingredient && isSeasonalProduce(row.ingredient)"
+              v-model:replaceable="row.replaceable"
+              v-model:substitutes="row.substitutes"
+              :ingredient="row.ingredient"
+              :catalog="catalog"
+              :label="row.ingredient.name"
+              @created="catalog.push($event)"
+            />
           </li>
         </ol>
         <button type="button" class="btn btn--ghost" @click="rows.push(emptyRow())">
