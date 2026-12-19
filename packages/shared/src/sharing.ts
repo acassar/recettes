@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { GroupDto } from './api.js'
+import { memberNameSchema, type GroupDto } from './api.js'
 
 /**
  * Groupes et partage de recettes entre groupes.
@@ -23,6 +23,13 @@ export const groupNameSchema = z
 
 export const groupNameInputSchema = z.object({ name: groupNameSchema })
 export type GroupNameInput = z.infer<typeof groupNameInputSchema>
+
+/**
+ * Premier groupe, créé depuis l'accueil sans lien : nom du groupe et prénom de
+ * la personne qui le crée (elle en devient le premier membre).
+ */
+export const newGroupInputSchema = z.object({ name: groupNameSchema, memberName: memberNameSchema })
+export type NewGroupInput = z.infer<typeof newGroupInputSchema>
 
 /** Groupe créé depuis l'app : son lien secret et la personne qui l'a créé (si connue). */
 export interface CreatedGroupDto {

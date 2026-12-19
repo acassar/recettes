@@ -15,6 +15,13 @@ export interface AppConfig {
   backupAt: string
   /** Adresse publique du front, pour afficher les liens de groupe. */
   publicUrl: string
+  /**
+   * Création de groupe depuis l'accueil, sans lien : nombre de groupes par
+   * adresse IP et par heure, et pour tout le serveur par jour. 0 coupe la
+   * création sans lien (il reste `pnpm group:create`).
+   */
+  newGroupsPerIpPerHour: number
+  newGroupsPerDay: number
 }
 
 /**
@@ -34,5 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     backupKeep: Number(env.BACKUP_KEEP ?? 14),
     backupAt: env.BACKUP_AT ?? '03:30',
     publicUrl: (env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
+    newGroupsPerIpPerHour: Number(env.NEW_GROUPS_PER_IP_PER_HOUR ?? 3),
+    newGroupsPerDay: Number(env.NEW_GROUPS_PER_DAY ?? 20),
   }
 }

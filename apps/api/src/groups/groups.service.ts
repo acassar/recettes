@@ -44,6 +44,14 @@ export class GroupsService {
     })
   }
 
+  /** Premier groupe, créé depuis l'accueil : la personne qui le crée en est le premier membre. */
+  createGroupWithMember(name: string, memberName: string): { group: GroupRow; memberId: string } {
+    return this.db.transaction(() => {
+      const group = this.createGroup(name)
+      return { group, memberId: this.addMember(group, memberName.trim()).id }
+    })
+  }
+
   rename(group: GroupRow, name: string): GroupRow {
     return this.db
       .update(groups)

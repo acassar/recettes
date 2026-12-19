@@ -155,6 +155,28 @@ export const useSessionStore = defineStore('session', () => {
     return { id, name: groupName, token: created.token, memberId: created.memberId }
   }
 
+  /**
+   * Premier groupe, créé depuis l'accueil sans lien : on y entre aussitôt,
+   * sous le prénom donné. Renvoie le lien secret à partager.
+   */
+  async function startGroup(name: string, memberName: string): Promise<DeviceGroup> {
+    const created = await api<CreatedGroupDto>('/groups/new', {
+      method: 'POST',
+      body: JSON.stringify({ name, memberName }),
+    })
+    const { id, name: groupName } = created.group
+    if (token.value && token.value !== created.token) previousToken.value = token.value
+    token.value = created.token
+    group.value = created.group
+    knownGroups.value = { ...knownGroups.value, [created.token]: { id, name: groupName } }
+    if (created.memberId) {
+      memberIds.value = { ...memberIds.value, [created.token]: created.memberId }
+    }
+    restored.value = true
+    persist()
+    return { id, name: groupName, token: created.token, memberId: created.memberId }
+  }
+
   /** Nouveau lien pour le groupe courant : l'ancien ne marche plus, nulle part. */
   async function regenerateLink(): Promise<string> {
     const old = token.value
@@ -243,6 +265,7 @@ export const useSessionStore = defineStore('session', () => {
     switchGroup,
     forgetGroup,
     createGroup,
+    startGroup,
     regenerateLink,
     chooseMember,
     joinAs,

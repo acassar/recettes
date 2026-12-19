@@ -55,6 +55,32 @@ describe('API (e2e)', () => {
     await request(server).post(`/api/groups/${token}/members`).send({ name: '' }).expect(400)
   })
 
+  it('crée un premier groupe depuis l’accueil, sans lien', async () => {
+    const server = app.getHttpServer()
+    const created = await request(server)
+      .post('/api/groups/new')
+      .send({ name: ' Nous trois ', memberName: ' Adrien ' })
+      .expect(201)
+    expect(created.body.group).toMatchObject({ name: 'Nous trois', members: [{ name: 'Adrien' }] })
+    expect(created.body.memberId).toBe(created.body.group.members[0].id)
+    expect(created.body.token).toMatch(/^[A-Za-z0-9_-]{24}$/)
+
+    const opened = await request(server).get(`/api/groups/${created.body.token}`).expect(200)
+    expect(opened.body.id).toBe(created.body.group.id)
+
+    await request(server).post('/api/groups/new').send({ name: 'Amis' }).expect(400)
+  })
+
+  it('limite la création de groupes sans lien par adresse', async () => {
+    const server = app.getHttpServer()
+    const body = { name: 'Groupe', memberName: 'Moi' }
+    for (let i = 0; i < 3; i++) {
+      await request(server).post('/api/groups/new').send(body).expect(201)
+    }
+    const refused = await request(server).post('/api/groups/new').send(body).expect(429)
+    expect(refused.body.message).toContain('Réessaie')
+  })
+
   it('refuse un lien inconnu', () =>
     request(app.getHttpServer()).get('/api/groups/pas-un-vrai-lien').expect(404))
 

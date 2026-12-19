@@ -11,12 +11,13 @@ Prérequis : Node 22 (voir `.nvmrc`) et pnpm 10 (`corepack enable`).
 pnpm install
 pnpm --filter @recettes/shared build
 pnpm --filter @recettes/api build
-pnpm group:create "Nous deux"   # affiche le lien secret du groupe
 pnpm dev                        # API sur :3000, front sur :5173
 ```
 
-Ouvre ensuite le lien affiché (`http://localhost:5173/g/<jeton>`) sur ton
-téléphone ou dans le navigateur.
+Ouvre `http://localhost:5173` : l'accueil propose de créer un groupe (nom du
+groupe et ton prénom) puis affiche son lien secret à partager. En ligne de
+commande, `pnpm group:create "Mon groupe"` crée aussi un groupe et affiche son
+lien.
 
 | Commande                | Rôle                                                              |
 | ----------------------- | ----------------------------------------------------------------- |
@@ -81,10 +82,19 @@ packages/
   `GroupTokenGuard` vérifie le jeton et expose le groupe (`@CurrentGroup()`) et
   la personne (`@CurrentMemberId()`). Toute nouvelle route de données doit
   passer par ce garde. Seules l'ouverture d'un lien, `/api/health` et les
-  photos sont publiques.
+  photos sont publiques, plus la création d'un premier groupe (ci-dessous).
 - Les **photos** sont servies sur `/api/photos/<uuid>.webp` sans jeton (une
   balise `<img>` ne peut pas en envoyer) : le nom aléatoire fait office de
   secret, comme le lien du groupe, et change à chaque nouvel envoi.
+- **Premier groupe sans lien** : sans session, l'accueil (`/bienvenue`)
+  propose de créer un groupe avec son prénom (`POST /api/groups/new`) ; on y
+  entre aussitôt et l'écran affiche le lien à partager. Cette route est
+  ouverte à tous, donc limitée en mémoire par `NewGroupLimiter` : 3 groupes
+  par adresse IP et par heure (`NEW_GROUPS_PER_IP_PER_HOUR`), 20 par jour pour
+  tout le serveur (`NEW_GROUPS_PER_DAY`) ; `0` coupe la création sans lien.
+  L'adresse IP vient de `X-Forwarded-For` posé par Caddy (`trust proxy` limité
+  aux réseaux privés). Derrière un second proxy, tout le monde partage
+  l'adresse de ce proxy : la limite par IP devient une limite commune.
 - **Plusieurs groupes** : l'appareil retient les liens des groupes ouverts. On
   crée un groupe depuis l'app (il faut déjà être dans un groupe ; on y est
   ajouté avec le même prénom), on le renomme, on change son lien
@@ -295,16 +305,15 @@ docker compose ps                 # api « healthy », web et backup « Up »
 docker compose logs -f web        # « certificate obtained successfully » pour le domaine
 ```
 
-### 4. Créer les groupes
+### 4. Créer un premier groupe
+
+Ouvre le site : l'accueil propose de créer un groupe (nom et prénom) et
+affiche son lien secret, à partager. Les groupes suivants se créent depuis
+l'écran Groupes. En ligne de commande, c'est aussi possible :
 
 ```bash
-docker compose exec api node dist/cli/create-group.js "Nous deux"
-docker compose exec api node dist/cli/create-group.js "Famille"
+docker compose exec api node dist/cli/create-group.js "Mon groupe"
 ```
-
-Chaque commande affiche le lien secret du groupe
-(`https://recettes.adrien-cassar.fr/g/…`) : c'est lui qu'on partage. Les
-groupes suivants peuvent aussi se créer depuis l'app.
 
 ### Mettre à jour
 
@@ -371,5 +380,6 @@ location / {
 
 Variables de l'API, à exporter ou à mettre dans `apps/api/.env` (modèle :
 `.env.example`) : `PORT`, `DATA_DIR`, `BACKUP_DIR`,
-`BACKUP_KEEP`, `BACKUP_AT`, `PUBLIC_URL`. En production avec Docker, seul
+`BACKUP_KEEP`, `BACKUP_AT`, `PUBLIC_URL`, `NEW_GROUPS_PER_IP_PER_HOUR`,
+`NEW_GROUPS_PER_DAY`. En production avec Docker, seul
 `deploy/.env` est à remplir (modèle : `deploy/.env.example`).
