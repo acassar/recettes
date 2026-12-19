@@ -90,9 +90,7 @@ describe('Bienvenue : coller un lien', () => {
   it('ouvre « Qui es-tu ? » avec le lien collé', async () => {
     mockFetch(() => ({ body: group }))
     const { wrapper, router } = await mountView()
-    await wrapper
-      .find('#paste-link')
-      .setValue('https://recettes.adrien-cassar.fr/g/secretsecretsecret')
+    await wrapper.find('#paste-link').setValue('https://recettes.example.fr/g/secretsecretsecret')
     await wrapper.find('.welcome__paste').trigger('submit')
     // La navigation charge l'écran « Qui es-tu ? » à la demande : on attend qu'elle aboutisse.
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/g/secretsecretsecret'))
@@ -112,8 +110,8 @@ describe('parseGroupLink', () => {
   const token = 'Ab3_dEf-Gh1jKl2mNo4pQr5s'
 
   it('accepte un lien complet, un chemin ou le jeton seul', () => {
-    expect(parseGroupLink(`https://recettes.adrien-cassar.fr/g/${token}`)).toBe(token)
-    expect(parseGroupLink(`  https://recettes.adrien-cassar.fr/g/${token}/  `)).toBe(token)
+    expect(parseGroupLink(`https://recettes.example.fr/g/${token}`)).toBe(token)
+    expect(parseGroupLink(`  https://recettes.example.fr/g/${token}/  `)).toBe(token)
     expect(parseGroupLink(`/g/${token}?x=1`)).toBe(token)
     expect(parseGroupLink(token)).toBe(token)
   })
@@ -121,6 +119,6 @@ describe('parseGroupLink', () => {
   it('refuse ce qui ne ressemble pas à un lien de groupe', () => {
     expect(parseGroupLink('')).toBeNull()
     expect(parseGroupLink('bonjour')).toBeNull()
-    expect(parseGroupLink('https://recettes.adrien-cassar.fr/recherche')).toBeNull()
+    expect(parseGroupLink('https://recettes.example.fr/recherche')).toBeNull()
   })
 })
