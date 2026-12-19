@@ -39,6 +39,8 @@ describe('Recettes (e2e)', () => {
     ingredients: [
       { ingredientId: ingredientId('Potimarron'), quantity: 1, unit: 'kg' },
       { ingredientId: ingredientId('Oignon'), quantity: 1, note: 'émincé' },
+      // Facultatif : ne rend pas la recette « viande ».
+      { ingredientId: ingredientId('Lardons'), quantity: 100, unit: 'g', optional: true },
     ],
     tags: ['Réconfort'],
   })
@@ -87,6 +89,7 @@ describe('Recettes (e2e)', () => {
     expect(recipe.ingredients.map((i) => [i.name, i.quantity, i.unit, i.note])).toEqual([
       ['Potimarron', 1, 'kg', null],
       ['Oignon', 1, null, 'émincé'],
+      ['Lardons', 100, 'g', null],
     ])
 
     const fetched = await request(server).get(`/api/recipes/${recipe.id}`).set(headers).expect(200)

@@ -286,7 +286,9 @@ export class RecipesService {
       ...notes.map((n) => n.memberId),
     ])
     const person = (id: string | null) => (id ? (people.get(id) ?? null) : null)
-    const seasonMask = recipeSeasonMask(lines.map((l) => l.ingredient))
+    // Un ingrédient facultatif ne compte ni pour la saison ni pour le régime.
+    const required = lines.filter((l) => !l.line.optional).map((l) => l.ingredient)
+    const seasonMask = recipeSeasonMask(required)
 
     return {
       id: recipe.id,
@@ -315,7 +317,7 @@ export class RecipesService {
         optional: line.optional,
       })),
       tags: tagNames,
-      diet: recipeDiet(lines.map((l) => l.ingredient)),
+      diet: recipeDiet(required),
       seasonMonths: seasonMask === null ? null : maskToMonths(seasonMask),
       notes: notes.map((n) => ({
         id: n.id,
