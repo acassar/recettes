@@ -117,13 +117,13 @@ describe('Recettes (e2e)', () => {
         ...velouté(),
         title: 'Velouté de potimarron et châtaignes',
         ingredients: [{ ingredientId: ingredientId('Potimarron'), quantity: 800, unit: 'g' }],
-        tags: ['réconfort', 'Batch cooking'],
+        tags: ['réconfort', 'Batch cooking', 'Été'],
       })
       .expect(200)
     expect(updated.body.title).toBe('Velouté de potimarron et châtaignes')
     expect(updated.body.ingredients).toHaveLength(1)
     // « réconfort » réutilise l'étiquette existante « Réconfort ».
-    expect(updated.body.tags).toEqual(['Batch cooking', 'Réconfort'])
+    expect(updated.body.tags).toEqual(['Batch cooking', 'Réconfort', 'Été'])
   })
 
   it('met à la corbeille puis restaure', async () => {
@@ -186,6 +186,12 @@ describe('Recettes (e2e)', () => {
       .set(headers)
       .send({ name: 'tahini', category: 'epicerie', diet: 'vegan' })
     expect(again.body.id).toBe(created.body.id)
+    // Insensible à la casse des lettres accentuées aussi.
+    const échalote = await request(server)
+      .post('/api/ingredients')
+      .set(headers)
+      .send({ name: 'échalote', category: 'legume', diet: 'vegan' })
+    expect(échalote.body.name).toBe('Échalote')
   })
 
   it('compresse la photo en WebP et la sert à une adresse non devinable', async () => {

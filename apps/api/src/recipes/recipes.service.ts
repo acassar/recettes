@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common'
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import {
   maskToMonths,
   recipeDiet,
@@ -223,13 +223,19 @@ export class RecipesService {
         .values(data.ingredients.map((i, position) => ({ ...i, recipeId, position })))
         .run()
     }
-    for (const name of data.tags) {
-      const existing = tx
-        .select({ id: tags.id })
+    if (!data.tags.length) return
+    // `lower()` de SQLite ignore les accents : on rapproche les étiquettes en JS.
+    const known = new Map(
+      tx
+        .select()
         .from(tags)
-        .where(sql`lower(${tags.name}) = lower(${name})`)
-        .get()
-      const tagId = existing?.id ?? tx.insert(tags).values({ name }).returning().get().id
+        .all()
+        .map((t) => [t.name.toLocaleLowerCase('fr'), t.id]),
+    )
+    for (const name of data.tags) {
+      const tagId =
+        known.get(name.toLocaleLowerCase('fr')) ??
+        tx.insert(tags).values({ name }).returning().get().id
       tx.insert(recipeTags).values({ recipeId, tagId }).run()
     }
   }

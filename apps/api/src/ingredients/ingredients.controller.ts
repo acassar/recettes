@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Inject, Post, UseGuards } from '@nestjs/common'
-import { asc, sql } from 'drizzle-orm'
+import { asc } from 'drizzle-orm'
 import {
   createIngredientSchema,
   maskToMonths,
@@ -40,11 +40,13 @@ export class IngredientsController {
    */
   @Post()
   create(@Body({ schema: createIngredientSchema }) body: CreateIngredientInput): IngredientDto {
+    // `lower()` de SQLite ignore les accents (« Épinards » ≠ « épinards ») : on compare en JS.
+    const key = body.name.toLocaleLowerCase('fr')
     const existing = this.db
       .select()
       .from(ingredients)
-      .where(sql`lower(${ingredients.name}) = lower(${body.name})`)
-      .get()
+      .all()
+      .find((i) => i.name.toLocaleLowerCase('fr') === key)
     if (existing) return toDto(existing)
     return toDto(
       this.db
