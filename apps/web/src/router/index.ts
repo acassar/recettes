@@ -32,6 +32,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'ajouter', name: 'add', component: () => import('@/views/AddRecipeView.vue') },
       { path: 'courses', name: 'shopping', component: () => import('@/views/ShoppingView.vue') },
       { path: 'favoris', name: 'favorites', component: () => import('@/views/FavoritesView.vue') },
+      { path: 'groupes', name: 'groups', component: () => import('@/views/GroupsView.vue') },
       {
         path: 'recettes/:id',
         name: 'recipe',
