@@ -163,6 +163,13 @@ describe('Recettes (e2e)', () => {
     const vide = await create(tarte({ ...tomate, replaceable: 'liste', substituteIds: [] }))
     expect(vide.ingredients[0]!.replaceable).toBeNull()
 
+    // Sans effet sur un produit disponible toute l'année ou sans saison.
+    const oignon = await create({
+      ...tarte(tomate),
+      ingredients: [{ ingredientId: ingredientId('Oignon'), replaceable: 'saison' }],
+    })
+    expect(oignon.ingredients[0]!.replaceable).toBeNull()
+
     await request(server)
       .post('/api/recipes')
       .set(headers)

@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common'
 import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import {
+  isSeasonalMask,
   maskToMonths,
   recipeDiet,
   recipePhotoUrl,
@@ -207,25 +208,35 @@ export class RecipesService {
   }
 
   private writeChildren(tx: Tx, recipeId: string, data: RecipeData): void {
-    const lines = data.ingredients.map((i) => {
-      const substituteIds =
-        i.replaceable === 'liste' ? i.substituteIds.filter((id) => id !== i.ingredientId) : []
-      // Une liste vide ne remplace rien : l'ingrédient reste indispensable.
-      const replaceable = i.replaceable === 'liste' && !substituteIds.length ? null : i.replaceable
-      return { ...i, replaceable, substituteIds }
-    })
-    const ids = [...new Set(lines.flatMap((i) => [i.ingredientId, ...i.substituteIds]))]
-    if (ids.length) {
-      const known = tx
-        .select({ id: ingredients.id })
-        .from(ingredients)
-        .where(inArray(ingredients.id, ids))
-        .all()
-      if (known.length !== ids.length) {
-        throw new BadRequestException(
-          'Un ingrédient est inconnu : choisis-le dans la liste ou ajoute-le.',
-        )
-      }
+    const ids = [...new Set(data.ingredients.flatMap((i) => [i.ingredientId, ...i.substituteIds]))]
+    const masks = new Map(
+      ids.length
+        ? tx
+            .select({ id: ingredients.id, seasonMask: ingredients.seasonMask })
+            .from(ingredients)
+            .where(inArray(ingredients.id, ids))
+            .all()
+            .map((i) => [i.id, i.seasonMask] as const)
+        : [],
+    )
+    if (masks.size !== ids.length) {
+      throw new BadRequestException(
+        'Un ingrédient est inconnu : choisis-le dans la liste ou ajoute-le.',
+      )
+    }
+    if (data.ingredients.length) {
+      const lines = data.ingredients.map((i) => {
+        // Seul un produit frais à saison limitée se remplace « hors saison ».
+        const seasonal = isSeasonalMask(masks.get(i.ingredientId) ?? null)
+        const substituteIds =
+          seasonal && i.replaceable === 'liste'
+            ? i.substituteIds.filter((id) => id !== i.ingredientId)
+            : []
+        // Une liste vide ne remplace rien : l'ingrédient reste indispensable.
+        const replaceable =
+          !seasonal || (i.replaceable === 'liste' && !substituteIds.length) ? null : i.replaceable
+        return { ...i, replaceable, substituteIds }
+      })
       tx.insert(recipeIngredients)
         .values(lines.map((i, position) => ({ ...i, recipeId, position })))
         .run()
