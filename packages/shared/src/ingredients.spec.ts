@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { INGREDIENT_CATALOG } from './ingredients.js'
+import { INGREDIENT_CATALOG, substituteSeasonMask } from './ingredients.js'
 import { isInSeason } from './season.js'
 
 const byName = (name: string) => {
@@ -24,5 +24,17 @@ describe('catalogue des ingrédients', () => {
     expect(isInSeason(byName('Tomate'), 12)).toBe(false)
     expect(isInSeason(byName('Tomate'), 8)).toBe(true)
     expect(isInSeason(byName('Asperge'), 5)).toBe(true)
+  })
+})
+
+describe('masque d’un remplaçant', () => {
+  it('un produit frais sans mois connus n’apporte rien', () => {
+    expect(substituteSeasonMask({ category: 'legume', seasonMask: null })).toBe(0)
+  })
+  it('une conserve vaut toute l’année', () => {
+    expect(substituteSeasonMask({ category: 'epicerie', seasonMask: null })).toBeNull()
+  })
+  it('garde les mois d’un produit de saison', () => {
+    expect(substituteSeasonMask(byName('Potimarron'))).toBe(byName('Potimarron').seasonMask)
   })
 })

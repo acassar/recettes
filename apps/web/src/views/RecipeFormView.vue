@@ -20,6 +20,8 @@ import {
 import { ApiError, api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
 import IngredientPicker from '@/components/IngredientPicker.vue'
+import ReplaceableIngredient from '@/components/ReplaceableIngredient.vue'
+import { isSeasonalProduce } from '@/recipes/format'
 import { shrinkPhoto } from '@/recipes/photo'
 
 /** Sans `id` : nouvelle recette. Avec : modification. */
@@ -181,7 +183,7 @@ function fill(r: RecipeDto) {
             catalog.value.find((c) => c.id === s.ingredientId) ?? {
               id: s.ingredientId,
               name: s.name,
-              category: i.category,
+              category: s.category,
               diet: i.diet,
               seasonMonths: s.seasonMonths,
             },
@@ -248,6 +250,12 @@ const toNumber = (value: string) => {
   return value.trim() === '' || Number.isNaN(n) ? null : n
 }
 
+/** Le remplacement hors saison vaut pour un produit précis : on l'oublie si on en change. */
+function resetReplacement(row: IngredientRow) {
+  row.replaceable = null
+  row.substitutes = []
+}
+
 function buildInput(): RecipeInput | string {
   const filled = rows.value.filter((r) => r.ingredient || r.search.trim())
   const unknown = filled.find((r) => !r.ingredient)
@@ -261,6 +269,10 @@ function buildInput(): RecipeInput | string {
   ] as const
   const badTime = times.find(([, v]) => v.trim() && toNumber(v) === null)
   if (badTime) return `Le temps de ${badTime[0]} doit être un nombre de minutes.`
+  const noSubstitute = filled.find((r) => r.replaceable === 'liste' && !r.substitutes.length)
+  if (noSubstitute) {
+    return `Choisis au moins un remplaçant pour « ${noSubstitute.search} », ou repasse-le en « Indispensable ».`
+  }
   const badQty = filled.find((r) => r.quantity.trim() && toNumber(r.quantity) === null)
   if (badQty) return `La quantité de « ${badQty.search} » n'est pas un nombre.`
   return {
@@ -282,7 +294,7 @@ function buildInput(): RecipeInput | string {
       section: r.section,
       optional: r.optional,
       replaceable: r.replaceable,
-      substituteIds: r.substitutes.map((s) => s.id),
+      substituteIds: r.replaceable === 'liste' ? r.substitutes.map((s) => s.id) : [],
     })),
     tags: tags.value,
   }
@@ -477,6 +489,7 @@ function cancel() {
               :catalog="catalog"
               :label="`Ingrédient ${index + 1}`"
               @created="catalog.push($event)"
+              @update:model-value="(i) => i || resetReplacement(row)"
             />
             <div class="form__row-line">
               <input
@@ -514,6 +527,15 @@ function cancel() {
               <input v-model="row.optional" type="checkbox" />
               Facultatif
             </label>
+            <ReplaceableIngredient
+              v-if="row.ingredient && isSeasonalProduce(row.ingredient)"
+              v-model:replaceable="row.replaceable"
+              v-model:substitutes="row.substitutes"
+              :ingredient="row.ingredient"
+              :catalog="catalog"
+              :label="row.ingredient.name"
+              @created="catalog.push($event)"
+            />
           </li>
         </ol>
         <button type="button" class="btn btn--ghost" @click="rows.push(emptyRow())">

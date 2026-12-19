@@ -5,9 +5,12 @@ import {
   COURSE_LABELS,
   DIET_LABELS,
   DIFFICULTY_LABELS,
+  PRODUCE_CATEGORIES,
+  currentMonth,
   formatAmount,
   recipeNoteInputSchema,
   scaleForServings,
+  type IngredientDto,
   type RecipeDto,
   type RecipeIngredientDto,
   type RecipeNoteDto,
@@ -17,7 +20,14 @@ import AddToShoppingButton from '@/components/AddToShoppingButton.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import RecipeLinks from '@/components/sharing/RecipeLinks.vue'
 import SendRecipePanel from '@/components/sharing/SendRecipePanel.vue'
-import { formatMinutes, isSeasonalNow, seasonRanges } from '@/recipes/format'
+import {
+  anySeasonalLabel,
+  formatMinutes,
+  isSeasonalNow,
+  isSeasonalProduce,
+  seasonRanges,
+  substituteSuggestions,
+} from '@/recipes/format'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
@@ -92,6 +102,63 @@ const sections = computed(() => {
   }
   return groups
 })
+
+const month = currentMonth()
+const lower = (name: string) => name.toLocaleLowerCase('fr')
+const orList = (names: string[]) =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} ou ${names.at(-1)}` : (names[0] ?? '')
+
+/** Produit remplaçable qu'on ne trouve pas de saison ce mois-ci. */
+const needsSwap = (item: RecipeIngredientDto) =>
+  item.replaceable !== null && isSeasonalProduce(item) && !item.seasonMonths!.includes(month)
+
+// Catalogue chargé seulement pour proposer des idées à « tout légume de saison ».
+const catalog = ref<IngredientDto[]>([])
+watch(recipe, async (r) => {
+  if (
+    catalog.value.length ||
+    !r?.ingredients.some((i) => needsSwap(i) && i.replaceable === 'saison')
+  ) {
+    return
+  }
+  try {
+    catalog.value = await api<IngredientDto[]>('/ingredients')
+  } catch {
+    // Sans catalogue, la fiche dit juste « tout autre légume de saison ».
+  }
+})
+
+/**
+ * Remplacement d'un produit : « ou … » quand il est de saison, sinon une
+ * suggestion de remplaçant de saison ce mois-ci.
+ */
+function replacement(item: RecipeIngredientDto): { swap: boolean; text: string } | null {
+  if (!item.replaceable || !isSeasonalProduce(item)) return null
+  const swap = needsSwap(item)
+  if (item.replaceable === 'liste') {
+    const all = item.substitutes.map((s) => lower(s.name))
+    const now = item.substitutes
+      .filter((s) =>
+        s.seasonMonths === null
+          ? !PRODUCE_CATEGORIES.includes(s.category)
+          : s.seasonMonths.includes(month),
+      )
+      .map((s) => lower(s.name))
+    if (swap && now.length) return { swap, text: `Hors saison : prends plutôt ${orList(now)}` }
+    return { swap: false, text: `ou ${orList(all)}` }
+  }
+  const any = anySeasonalLabel(item.category)
+  if (!swap) return { swap, text: `ou ${any}` }
+  const ideas = substituteSuggestions(
+    { id: item.ingredientId, category: item.category, seasonMonths: item.seasonMonths },
+    catalog.value,
+    { month, limit: 3 },
+  ).map((i) => lower(i.name))
+  return {
+    swap,
+    text: `Hors saison : remplace par ${any}${ideas.length ? ` (${ideas.join(', ')}…)` : ''}`,
+  }
+}
 
 const hasSeasonalNow = computed(() => recipe.value?.ingredients.some((i) => isSeasonalNow(i)))
 
@@ -266,6 +333,13 @@ function back() {
                   {{ item.name }}
                   <span v-if="item.note" class="muted">, {{ item.note }}</span>
                   <span v-if="item.optional" class="muted"> (facultatif)</span>
+                  <span
+                    v-if="replacement(item)"
+                    class="recipe__replace"
+                    :class="{ 'recipe__replace--swap': replacement(item)!.swap }"
+                  >
+                    {{ replacement(item)!.text }}
+                  </span>
                 </span>
                 <span class="recipe__qty">{{ quantity(item) }}</span>
               </li>
@@ -615,6 +689,17 @@ function back() {
 
 .recipe__ingredient-name {
   flex: 1;
+}
+
+.recipe__replace {
+  display: block;
+  font-size: 13px;
+  color: var(--c-muted);
+}
+
+.recipe__replace--swap {
+  color: var(--c-accent);
+  font-weight: 600;
 }
 
 .recipe__qty {
