@@ -30,15 +30,27 @@ const isLinked = computed(() => otherGroups.value.length > 0)
 const summary = computed(() => otherGroups.value.map((g) => g.name).join(', '))
 
 async function load() {
+  const requested = props.recipeId
+  let result: RecipeLinksDto | null = null
   try {
-    links.value = await api<RecipeLinksDto>(`/recipes/${encodeURIComponent(props.recipeId)}/links`)
+    result = await api<RecipeLinksDto>(`/recipes/${encodeURIComponent(requested)}/links`)
   } catch {
     // Pas bloquant : sans cette info, la fiche s'affiche sans picto.
-    links.value = null
   }
+  // Une réponse arrivée après un changement de recette ne doit rien écraser.
+  if (requested === props.recipeId) links.value = result
 }
 
-watch(() => props.recipeId, load, { immediate: true })
+watch(
+  () => props.recipeId,
+  () => {
+    links.value = null
+    open.value = false
+    confirming.value = false
+    void load()
+  },
+  { immediate: true },
+)
 
 async function unlink() {
   busy.value = true

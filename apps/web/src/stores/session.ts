@@ -55,6 +55,8 @@ export const useSessionStore = defineStore('session', () => {
   const memberIds = ref<Record<string, string>>(stored.members)
   const knownGroups = ref<Record<string, KnownGroup>>(stored.groups ?? {})
   const group = ref<GroupDto | null>(null)
+  /** Groupe quitté par le dernier changement, pour pouvoir y revenir. */
+  const previousToken = ref<string | null>(null)
   const restored = ref(false)
 
   const memberId = computed(() => (token.value ? (memberIds.value[token.value] ?? null) : null))
@@ -72,6 +74,14 @@ export const useSessionStore = defineStore('session', () => {
   )
   /** Les autres groupes de l'appareil, vers lesquels envoyer une recette. */
   const otherGroups = computed(() => deviceGroups.value.filter((g) => g.token !== token.value))
+  /**
+   * Groupe où revenir depuis « Qui es-tu ? » : le précédent, sinon un autre
+   * groupe de l'appareil où une personne est déjà choisie.
+   */
+  const returnGroup = computed<DeviceGroup | null>(() => {
+    const candidates = otherGroups.value.filter((g) => g.memberId)
+    return candidates.find((g) => g.token === previousToken.value) ?? candidates[0] ?? null
+  })
 
   function persist() {
     setCredentials(token.value, memberId.value)
@@ -91,6 +101,7 @@ export const useSessionStore = defineStore('session', () => {
   async function openGroup(groupToken: string): Promise<GroupDto> {
     // Le jeton est dans l'adresse : la session en cours n'est remplacée qu'en cas de succès.
     const loaded = await api<GroupDto>(`/groups/${encodeURIComponent(groupToken)}`)
+    if (token.value && token.value !== groupToken) previousToken.value = token.value
     token.value = groupToken
     group.value = loaded
     knownGroups.value = { ...knownGroups.value, [groupToken]: { id: loaded.id, name: loaded.name } }
@@ -192,18 +203,27 @@ export const useSessionStore = defineStore('session', () => {
     persist()
   }
 
-  /** Recharge le groupe retenu au démarrage. Un lien révoqué vide la session. */
+  /**
+   * Recharge le groupe retenu au démarrage. Un lien révoqué est retiré de
+   * l'appareil et on passe au groupe suivant de l'appareil, s'il y en a un.
+   */
   async function restore(): Promise<void> {
     if (restored.value) return
     restored.value = true
-    const saved = token.value
-    if (!saved) return
-    try {
-      await openGroup(saved)
-      if (memberId.value && !member.value) forgetMember()
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 404) forgetGroup(saved)
-      // Hors ligne : on garde la session, l'écran affichera l'erreur au prochain appel.
+    let next = token.value
+    while (next) {
+      try {
+        await openGroup(next)
+        if (memberId.value && !member.value) forgetMember()
+        return
+      } catch (error) {
+        // Hors ligne : on garde la session, l'écran affichera l'erreur au prochain appel.
+        if (!(error instanceof ApiError && error.status === 404)) return
+        forgetGroup(next)
+        next = deviceGroups.value[0]?.token ?? null
+        token.value = next
+        persist()
+      }
     }
   }
 
@@ -218,6 +238,7 @@ export const useSessionStore = defineStore('session', () => {
     restored,
     deviceGroups,
     otherGroups,
+    returnGroup,
     openGroup,
     switchGroup,
     forgetGroup,

@@ -37,6 +37,17 @@ async function choose(memberId: string) {
   await router.push({ name: 'home' })
 }
 
+/** Ouvert par erreur depuis l'écran Groupes : revenir au groupe d'avant. */
+async function goBack() {
+  const target = session.returnGroup
+  if (!target) return
+  try {
+    if (await session.switchGroup(target.token)) await router.push({ name: 'home' })
+  } catch (error) {
+    joinError.value = error instanceof Error ? error.message : 'Une erreur est survenue.'
+  }
+}
+
 async function join() {
   joinError.value = null
   const parsed = memberNameSchema.safeParse(newName.value)
@@ -100,6 +111,10 @@ async function join() {
         <p v-if="joinError" id="join-error" class="error" role="alert">{{ joinError }}</p>
       </form>
     </template>
+
+    <button v-if="session.returnGroup" type="button" class="who__back" @click="goBack">
+      Revenir à « {{ session.returnGroup.name }} »
+    </button>
 
     <p class="muted who__footer">
       Ton choix est retenu sur cet appareil. Tu pourras changer de personne à tout moment depuis la
@@ -177,6 +192,15 @@ async function join() {
 
 .who__input {
   flex: 1;
+}
+
+.who__back {
+  min-height: 44px;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-s);
+  background: var(--c-surface);
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .who__footer {

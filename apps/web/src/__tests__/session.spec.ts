@@ -150,6 +150,29 @@ describe('session', () => {
       expect(session.isReady).toBe(true)
     })
 
+    it('passe à un autre groupe de l’appareil quand le lien actif a changé', async () => {
+      twoGroups()
+      mockFetch((url) =>
+        url.includes('/groups/secret')
+          ? { status: 404, body: { message: 'inconnu' } }
+          : { body: famille },
+      )
+      const session = useSessionStore()
+      await session.restore()
+      expect(session.token).toBe('fam')
+      expect(session.isReady).toBe(true)
+      expect(session.deviceGroups.map((g) => g.token)).toEqual(['fam'])
+    })
+
+    it('propose de revenir au groupe précédent', async () => {
+      twoGroups({ secret: 'm1' })
+      mockFetch((url) => ({ body: url.includes('/groups/fam') ? famille : group }))
+      const session = useSessionStore()
+      await session.restore()
+      await session.switchGroup('fam')
+      expect(session.returnGroup?.token).toBe('secret')
+    })
+
     it('crée un groupe en restant dans le groupe courant', async () => {
       const fetch = mockFetch((url, init) =>
         init.method === 'POST'

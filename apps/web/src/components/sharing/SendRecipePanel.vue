@@ -7,7 +7,7 @@
 import { ref, watchEffect } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { SendMode, SendRecipeInput, SentRecipeDto } from '@recettes/shared'
-import { api } from '@/api/client'
+import { ApiError, api } from '@/api/client'
 import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ recipeId: string; recipeTitle: string }>()
@@ -39,6 +39,16 @@ watchEffect(() => {
   }
 })
 
+/** Le lien du groupe cible ne marche plus (changé depuis un autre appareil) ? */
+async function linkChanged(groupToken: string): Promise<boolean> {
+  try {
+    await api(`/groups/${encodeURIComponent(groupToken)}`)
+    return false
+  } catch (e) {
+    return e instanceof ApiError && e.status === 404
+  }
+}
+
 async function send() {
   error.value = null
   done.value = null
@@ -65,6 +75,11 @@ async function send() {
     emit('sent', result)
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
+    if (e instanceof ApiError && e.status === 404 && (await linkChanged(target.token))) {
+      session.forgetGroup(target.token)
+      targetToken.value = null
+      error.value = `Le lien de « ${target.name} » a changé : ouvre le nouveau lien pour retrouver ce groupe.`
+    }
   } finally {
     busy.value = false
   }

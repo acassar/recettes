@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -96,6 +96,52 @@ describe('partage entre groupes', () => {
       targetMemberId: 'f1',
     })
     expect(wrapper.find('[role="status"]').text()).toBe('Copie envoyée à « Famille ».')
+  })
+
+  it('ignore une réponse arrivée après un changement de recette', async () => {
+    let releaseFirst: () => void = () => {}
+    const slow = new Promise<void>((resolve) => (releaseFirst = resolve))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input)
+        if (url.includes('/recipes/r1/')) await slow
+        const body = url.includes('/recipes/r1/')
+          ? links
+          : url.includes('/recipes/')
+            ? { ...links, groups: links.groups.slice(0, 1) }
+            : group
+        return new Response(JSON.stringify(body), { status: 200 })
+      }),
+    )
+    const router = await setup({ secret: { id: 'g1', name: 'Nous deux' } })
+    const wrapper = mount(RecipeLinks, { props: { recipeId: 'r1' }, global: { plugins: [router] } })
+    await wrapper.setProps({ recipeId: 'r2' })
+    await flushPromises()
+    releaseFirst()
+    await flushPromises()
+    expect(wrapper.find('.links__pill').exists()).toBe(false)
+  })
+
+  it('retire un groupe dont le lien a changé', async () => {
+    mockFetch((url, init) =>
+      init.method === 'POST' || url.includes('/groups/fam')
+        ? { status: 404, body: { message: 'Ce lien de groupe est inconnu ou a été changé.' } }
+        : { body: group },
+    )
+    const router = await setup({
+      secret: { id: 'g1', name: 'Nous deux' },
+      fam: { id: 'g2', name: 'Famille' },
+    })
+    const wrapper = mount(SendRecipePanel, {
+      props: { recipeId: 'r1', recipeTitle: 'Gratin' },
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+    await wrapper.find('.btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toContain('Le lien de « Famille » a changé')
+    expect(useSessionStore().otherGroups).toEqual([])
   })
 
   it('explique comment ajouter un groupe quand il n’y en a pas d’autre', async () => {
