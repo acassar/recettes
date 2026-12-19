@@ -15,8 +15,12 @@
 		root * /srv
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
+		# index.html, service worker (sw.js) et manifeste : toujours revalidés,
+		# pour que l'app installée voie les mises à jour.
 		@html not path /assets/*
 		header @html Cache-Control "no-cache"
+		@manifest path /manifest.webmanifest
+		header @manifest Content-Type application/manifest+json
 		try_files {path} /index.html
 		file_server
 	}
