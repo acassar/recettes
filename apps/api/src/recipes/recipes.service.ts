@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import {
   maskToMonths,
   recipeDiet,
+  UNKNOWN_INGREDIENT,
   recipePhotoUrl,
   recipeSeasonMask,
   type MemberRefDto,
@@ -290,8 +291,12 @@ export class RecipesService {
       ...notes.map((n) => n.memberId),
     ])
     const person = (id: string | null) => (id ? (people.get(id) ?? null) : null)
-    // Un ingrédient facultatif ou hors catalogue ne compte ni pour la saison ni pour le régime.
-    const required = lines.flatMap((l) => (!l.line.optional && l.ingredient ? [l.ingredient] : []))
+    // Un ingrédient facultatif ne compte ni pour la saison ni pour le régime. Hors
+    // catalogue, son régime est inconnu : prudence, la recette n'est plus
+    // végétarienne (lardons tapés librement) ; il ne compte pas pour la saison.
+    const required = lines
+      .filter((l) => !l.line.optional)
+      .map((l) => l.ingredient ?? UNKNOWN_INGREDIENT)
     const seasonMask = recipeSeasonMask(required)
 
     return {

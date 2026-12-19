@@ -95,7 +95,8 @@ describe('Formulaire de recette', () => {
     const panel = wrapper.get('[role="alertdialog"]')
     expect(panel.text()).toContain('« Tahini »')
     expect(panel.text()).toContain('pas rangé par rayon dans la liste de courses')
-    expect(panel.text()).toContain('ni pour la saison')
+    expect(panel.text()).toContain('pas pour la saison')
+    expect(panel.text()).toContain('ne sortira plus dans les recettes végétariennes')
     expect(document.activeElement).toBe(panel.element)
     expect(fetch).toHaveBeenCalledTimes(1) // le catalogue seulement : rien n'est envoyé
 

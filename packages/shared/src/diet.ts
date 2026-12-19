@@ -28,3 +28,13 @@ export function recipeDiet(items: readonly { diet: Diet }[]): Diet {
 export function isVegetarian(diet: Diet): boolean {
   return DIET_RANK[diet] <= DIET_RANK.vegetarien
 }
+
+/**
+ * Ingrédient hors catalogue, pour le calcul d'une recette : régime inconnu,
+ * donc le moins strict par prudence (une recette avec « lardons fumés » tapés
+ * librement ne doit pas sortir en végétarien) ; sans saison.
+ */
+export const UNKNOWN_INGREDIENT: { diet: Diet; seasonMask: null } = {
+  diet: 'viande',
+  seasonMask: null,
+}

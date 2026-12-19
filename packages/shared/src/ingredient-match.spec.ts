@@ -24,7 +24,11 @@ describe('reconnaissance des ingrédients', () => {
     expect(findSameIngredient('oeufs', INGREDIENT_CATALOG)?.name).toBe('Œuf')
     expect(findSameIngredient('boeuf', INGREDIENT_CATALOG)?.name).toBe('Bœuf')
     expect(findSameIngredient('celeri rave', INGREDIENT_CATALOG)?.name).toBe('Céleri-rave')
+    expect(findSameIngredient('pommes de terres', INGREDIENT_CATALOG)?.name).toBe('Pomme de terre')
     expect(findSameIngredient('Tahini', INGREDIENT_CATALOG)).toBeUndefined()
+    // Singulier tapé, pluriel au catalogue : pas d'office (pâte brisée ≠ pâtes).
+    expect(findSameIngredient('Pâte', INGREDIENT_CATALOG)).toBeUndefined()
+    expect(findSameIngredient('pates', INGREDIENT_CATALOG)?.name).toBe('Pâtes')
     expect(findSameIngredient('  ', INGREDIENT_CATALOG)).toBeUndefined()
   })
 
@@ -40,7 +44,8 @@ describe('reconnaissance des ingrédients', () => {
   it('propose un nom proche, sans en inventer pour les mots courts', () => {
     expect(suggestIngredient('Carrote', INGREDIENT_CATALOG)?.name).toBe('Carotte')
     expect(suggestIngredient('Basillic', INGREDIENT_CATALOG)?.name).toBe('Basilic')
-    expect(suggestIngredient('Riz', INGREDIENT_CATALOG)).toBeUndefined()
+    expect(suggestIngredient('Pâte', INGREDIENT_CATALOG)?.name).toBe('Pâtes')
+    expect(suggestIngredient('Rix', INGREDIENT_CATALOG)).toBeUndefined()
     expect(suggestIngredient('Tahini', INGREDIENT_CATALOG)).toBeUndefined()
   })
 

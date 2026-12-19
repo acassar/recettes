@@ -3,7 +3,8 @@ import { normalizeText } from './search.js'
 /**
  * Reconnaissance tolérante des noms d'ingrédients, pour le formulaire de
  * recette et l'ajout au catalogue : « Oeuf », « oeufs » et « ŒUF » désignent
- * tous « Œuf » ; « tomatte » propose « Tomate ».
+ * tous « Œuf » ; « tomatte » propose « Tomate ». « Pâte » ne devient pas
+ * « Pâtes » d'office : c'est une proposition (pâte brisée ≠ pâtes).
  */
 
 /** Petits mots ignorés dans la comparaison (« Pomme de terre » = « pommes de terres »). */
@@ -16,17 +17,22 @@ function singular(word: string): string {
   return word
 }
 
+function keyWords(name: string): string[] {
+  return normalizeText(name)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length > 0 && !LINK_WORDS.has(w))
+}
+
 /**
  * Clé de comparaison : sans accents ni ligatures, en minuscules, au singulier,
  * sans ponctuation ni petits mots de liaison.
  */
 export function ingredientKey(name: string): string {
-  return normalizeText(name)
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length > 0 && !LINK_WORDS.has(w))
-    .map(singular)
-    .join(' ')
+  return keyWords(name).map(singular).join(' ')
 }
+
+/** Comme `ingredientKey`, mais en gardant les pluriels. */
+const exactKey = (name: string) => keyWords(name).join(' ')
 
 /** Distance d'édition (insertion, suppression, substitution, inversion de deux lettres). */
 export function editDistance(a: string, b: string): number {
@@ -62,14 +68,23 @@ function allowedTypos(length: number): number {
   return 2
 }
 
-/** Le même ingrédient écrit autrement (accents, ligature, pluriel, casse) : rang 0. */
+/**
+ * Le même ingrédient écrit autrement, retenu sans demander : accents,
+ * ligature, casse, ponctuation, petits mots, ou pluriel de ce qui est au
+ * singulier dans le catalogue (« oeufs » → « Œuf »). Le contraire (« Pâte »
+ * pour « Pâtes ») n'est qu'une proposition, voir `suggestIngredient`.
+ */
 export function findSameIngredient<T extends { name: string }>(
   name: string,
   catalog: readonly T[],
 ): T | undefined {
-  const key = ingredientKey(name)
-  if (!key) return undefined
-  return catalog.find((i) => ingredientKey(i.name) === key)
+  const exact = exactKey(name)
+  if (!exact) return undefined
+  const singularized = ingredientKey(name)
+  return (
+    catalog.find((i) => exactKey(i.name) === exact) ??
+    catalog.find((i) => exactKey(i.name) === singularized)
+  )
 }
 
 /**
@@ -112,14 +127,17 @@ export function matchIngredients<T extends { name: string }>(
     .map((s) => s.item)
 }
 
-/** Ingrédient proche à proposer (« Tu voulais dire… ? ») pour un nom absent du catalogue. */
+/**
+ * Ingrédient proche à proposer (« Tu voulais dire… ? ») pour un nom absent du
+ * catalogue : singulier ou pluriel près, ou à une ou deux fautes près.
+ */
 export function suggestIngredient<T extends { name: string }>(
   name: string,
   catalog: readonly T[],
 ): T | undefined {
   const q = ingredientKey(name)
+  if (!q) return undefined
   const typos = allowedTypos(q.length)
-  if (!typos) return undefined
   let best: { item: T; distance: number } | undefined
   for (const item of catalog) {
     const distance = typoDistance(q, ingredientKey(item.name))

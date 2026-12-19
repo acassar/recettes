@@ -804,8 +804,10 @@ function cancel() {
             unlistedPending.length > 1 ? 's' : ''
           }}
           par rayon dans la liste de courses, et
-          {{ unlistedPending.length > 1 ? 'ils ne compteront' : 'il ne comptera' }} ni pour la
-          saison de la recette (si c'est un fruit ou un légume) ni pour son régime (végétarien…).
+          {{ unlistedPending.length > 1 ? 'ils ne compteront' : 'il ne comptera' }} pas pour la
+          saison de la recette (si c'est un fruit ou un légume). Et comme on ne sait pas
+          {{ unlistedPending.length > 1 ? "s'ils sont" : "s'il est" }} végétarien, la recette ne
+          sortira plus dans les recettes végétariennes ou vegan.
         </p>
         <div class="form__unlisted-actions">
           <button type="button" class="btn btn--ghost" @click="reviewUnlisted">
