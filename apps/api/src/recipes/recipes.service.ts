@@ -207,7 +207,14 @@ export class RecipesService {
   }
 
   private writeChildren(tx: Tx, recipeId: string, data: RecipeData): void {
-    const ids = [...new Set(data.ingredients.map((i) => i.ingredientId))]
+    const lines = data.ingredients.map((i) => {
+      const substituteIds =
+        i.replaceable === 'liste' ? i.substituteIds.filter((id) => id !== i.ingredientId) : []
+      // Une liste vide ne remplace rien : l'ingrédient reste indispensable.
+      const replaceable = i.replaceable === 'liste' && !substituteIds.length ? null : i.replaceable
+      return { ...i, replaceable, substituteIds }
+    })
+    const ids = [...new Set(lines.flatMap((i) => [i.ingredientId, ...i.substituteIds]))]
     if (ids.length) {
       const known = tx
         .select({ id: ingredients.id })
@@ -220,7 +227,7 @@ export class RecipesService {
         )
       }
       tx.insert(recipeIngredients)
-        .values(data.ingredients.map((i, position) => ({ ...i, recipeId, position })))
+        .values(lines.map((i, position) => ({ ...i, recipeId, position })))
         .run()
     }
     if (!data.tags.length) return
@@ -238,6 +245,14 @@ export class RecipesService {
         tx.insert(tags).values({ name }).returning().get().id
       tx.insert(recipeTags).values({ recipeId, tagId }).run()
     }
+  }
+
+  /** Remplaçants (mode `liste`) par identifiant ; un identifiant inconnu est ignoré. */
+  private substitutes(ids: string[]) {
+    const wanted = [...new Set(ids)]
+    if (!wanted.length) return new Map<string, typeof ingredients.$inferSelect>()
+    const rows = this.db.select().from(ingredients).where(inArray(ingredients.id, wanted)).all()
+    return new Map(rows.map((i) => [i.id, i]))
   }
 
   private memberRefs(ids: (string | null)[]): Map<string, MemberRefDto> {
@@ -287,8 +302,20 @@ export class RecipesService {
     ])
     const person = (id: string | null) => (id ? (people.get(id) ?? null) : null)
     // Un ingrédient facultatif ne compte ni pour la saison ni pour le régime.
-    const required = lines.filter((l) => !l.line.optional).map((l) => l.ingredient)
-    const seasonMask = recipeSeasonMask(required)
+    const substitutes = this.substitutes(lines.flatMap((l) => l.line.substituteIds))
+    const substitutesOf = (ids: string[]) =>
+      ids.flatMap((id) => {
+        const s = substitutes.get(id)
+        return s ? [s] : []
+      })
+    const required = lines.filter((l) => !l.line.optional)
+    const seasonMask = recipeSeasonMask(
+      required.map(({ line, ingredient }) => ({
+        seasonMask: ingredient.seasonMask,
+        replaceable: line.replaceable,
+        substituteMasks: substitutesOf(line.substituteIds).map((s) => s.seasonMask),
+      })),
+    )
 
     return {
       id: recipe.id,
@@ -315,9 +342,15 @@ export class RecipesService {
         note: line.note,
         section: line.section,
         optional: line.optional,
+        replaceable: line.replaceable,
+        substitutes: substitutesOf(line.substituteIds).map((s) => ({
+          ingredientId: s.id,
+          name: s.name,
+          seasonMonths: s.seasonMask === null ? null : maskToMonths(s.seasonMask),
+        })),
       })),
       tags: tagNames,
-      diet: recipeDiet(required),
+      diet: recipeDiet(required.map((l) => l.ingredient)),
       seasonMonths: seasonMask === null ? null : maskToMonths(seasonMask),
       notes: notes.map((n) => ({
         id: n.id,

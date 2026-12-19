@@ -192,7 +192,17 @@ describe('Filtres', () => {
   it('suggère un ingrédient en plusieurs mots', async () => {
     serve([
       ...sampleRecipes(),
-      summary({ ingredients: [{ id: 'pdt', name: 'Pomme de terre', optional: false }] }),
+      summary({
+        ingredients: [
+          {
+            id: 'pdt',
+            name: 'Pomme de terre',
+            optional: false,
+            replaceable: null,
+            substituteIds: [],
+          },
+        ],
+      }),
     ])
     const { wrapper } = await mountAt(SearchFiltersView, '/recherche/filtres')
     await wrapper.find('.filters__ingredient input').setValue('pomme de t')

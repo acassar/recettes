@@ -4,7 +4,7 @@ import type { Diet } from './diet.js'
 import { INGREDIENT_CATEGORIES, type IngredientCategory } from './ingredients.js'
 import { DIETS } from './diet.js'
 import { COURSES, DIFFICULTIES, type Course, type Difficulty } from './recipes.js'
-import type { Month } from './season.js'
+import { REPLACEABLE_MODES, type Month, type ReplaceableMode } from './season.js'
 
 /**
  * Contrat HTTP de la création, de l'édition et de la fiche d'une recette.
@@ -43,6 +43,17 @@ export const recipeIngredientInputSchema = z.object({
   note: optionalText(120, 'Précision'),
   section: optionalText(60, 'Sous-partie'),
   optional: z.boolean().default(false),
+  /** Remplaçable hors saison (fruits, légumes, herbes) : voir `ReplaceableMode`. */
+  replaceable: z
+    .enum(REPLACEABLE_MODES, 'Remplacement inconnu')
+    .nullish()
+    .transform((v) => v ?? null),
+  /** Remplaçants choisis (mode `liste`), dans l'ordre voulu. */
+  substituteIds: z
+    .array(z.string().min(1))
+    .max(12, '12 remplaçants au plus')
+    .default([])
+    .transform((ids) => [...new Set(ids)]),
 })
 export type RecipeIngredientInput = z.input<typeof recipeIngredientInputSchema>
 
@@ -132,6 +143,16 @@ export interface RecipeIngredientDto {
   note: string | null
   section: string | null
   optional: boolean
+  /** Remplaçable hors saison ; `null` : ingrédient indispensable. */
+  replaceable: ReplaceableMode | null
+  /** Remplaçants choisis (mode `liste`), avec leurs mois de saison. */
+  substitutes: RecipeSubstituteDto[]
+}
+
+export interface RecipeSubstituteDto {
+  ingredientId: string
+  name: string
+  seasonMonths: Month[] | null
 }
 
 export interface RecipeNoteDto {

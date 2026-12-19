@@ -39,7 +39,13 @@ function recipe(overrides: Partial<RecipeSummaryDto>): RecipeSummaryDto {
   }
 }
 
-const ing = (id: string, name: string, optional = false) => ({ id, name, optional })
+const ing = (id: string, name: string, optional = false) => ({
+  id,
+  name,
+  optional,
+  replaceable: null,
+  substituteIds: [] as string[],
+})
 
 const gratin = recipe({
   id: 'gratin',
@@ -191,6 +197,28 @@ describe('filtres', () => {
     expect(ids(searchRecipes(all, filters({ withoutIngredients: ['boeuf'] }), 12))).not.toContain(
       'pot',
     )
+  })
+
+  it('ingrédients remplaçables : trouvés via leurs remplaçants, épargnés par « sans »', () => {
+    const ratatouille = recipe({
+      id: 'ratatouille',
+      ingredients: [
+        { ...ing('courgette', 'Courgette'), replaceable: 'liste', substituteIds: ['potiron'] },
+        { ...ing('tomate', 'Tomate'), replaceable: 'saison' },
+        ing('poivron', 'Poivron'),
+      ],
+    })
+    const list = [ratatouille]
+    expect(ids(searchRecipes(list, filters({ withIngredients: ['potiron'] }), 12))).toEqual([
+      'ratatouille',
+    ])
+    expect(
+      ids(searchRecipes(list, filters({ withoutIngredients: ['courgette', 'tomate'] }), 12)),
+    ).toEqual(['ratatouille'])
+    expect(
+      ids(searchRecipes(list, filters({ withoutIngredients: ['courgette', 'potiron'] }), 12)),
+    ).toEqual([])
+    expect(ids(searchRecipes(list, filters({ withoutIngredients: ['poivron'] }), 12))).toEqual([])
   })
 
   it('étiquettes, ajoutée par, favoris', () => {
