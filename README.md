@@ -113,9 +113,9 @@ Règles importantes :
   partout (la fiche affiche un picto « liée » avec les autres groupes). Copier
   crée une nouvelle recette indépendante, avec `copied_from_recipe_id`, ses
   ingrédients, étiquettes et son propre fichier photo. **Délier** une recette
-  partagée donne au groupe courant sa propre copie (ses favoris et listes de
-  courses la suivent) et le retire du partage ; si c'était le groupe d'origine,
-  le groupe suivant en devient propriétaire. Code :
+  partagée sépare le groupe courant des autres : le côté du groupe d'origine
+  garde la recette, l'autre côté passe sur une copie (même auteur, mêmes
+  dates ; favoris et listes de courses suivent). Code :
   `apps/api/src/sharing/`.
 - Une recette est visible dans un groupe quand une ligne `recipe_groups` les
   relie : créer une recette ajoute aussi la ligne de son groupe d'origine.
