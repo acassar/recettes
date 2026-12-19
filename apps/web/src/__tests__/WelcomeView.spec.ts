@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import router from '@/router'
 import WelcomeView from '@/views/WelcomeView.vue'
@@ -35,8 +35,8 @@ describe('WelcomeView', () => {
     const wrapper = mount(WelcomeView, { global: { plugins: [router] } })
     await wrapper.find('input').setValue('https://recettes.adrien-cassar.fr/g/secretsecretsecret')
     await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/g/secretsecretsecret')
+    // La navigation charge l'écran « Qui es-tu ? » à la demande : on attend qu'elle aboutisse.
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/g/secretsecretsecret'))
   })
 
   it('signale un lien invalide', async () => {
