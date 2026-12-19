@@ -12,7 +12,8 @@ export default defineConfig({
     },
   },
   server: {
-    // En dev, l'API NestJS tourne à côté sur le port 3000.
-    proxy: { '/api': 'http://localhost:3000' },
+    // En dev, l'API NestJS tourne à côté sur le port 3000 (WebSocket compris,
+    // pour le temps réel de la liste de courses).
+    proxy: { '/api': { target: 'http://localhost:3000', ws: true } },
   },
 })

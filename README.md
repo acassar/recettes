@@ -160,8 +160,8 @@ Le socle est en place ; les prochaines étapes s'y branchent ainsi :
    filtres (vocabulaire déjà dans `@recettes/shared`).
 3. **Groupes** : partager / copier une recette vers un autre groupe, passer d'un
    groupe à l'autre, régénérer un lien, créer un groupe depuis l'app.
-4. **Courses en temps réel** : API faite (voir « Liste de courses » plus bas) ;
-   reste l'écran `ShoppingView` et le bouton « Ajouter aux courses ».
+4. **Courses en temps réel** : fait (voir « Liste de courses » plus bas). La
+   fiche recette n'a plus qu'à poser `<AddToShoppingButton :recipe-id :servings>`.
 5. **Déploiement sur le VPS** : l'API sert le build du front, Docker ou
    systemd, HTTPS, cron de sauvegarde.
 
@@ -187,7 +187,10 @@ Chaque groupe a **une liste en cours** (`/api/shopping-list`, derrière
   `auth: { token, memberId }` ; le serveur vérifie le jeton comme le garde, puis
   envoie `list` (liste complète) à la connexion et après chaque modification,
   et `presence` (personnes qui ont la liste ouverte). Le canal ne reçoit rien :
-  toutes les modifications passent par HTTP. En production, le proxy HTTPS doit
+  toutes les modifications passent par HTTP.
+- **Front** : store `useShoppingStore` (`apps/web/src/stores/shopping.ts`), écran
+  `ShoppingView` (temps réel ouvert seulement quand l'écran est affiché) et
+  composant réutilisable `AddToShoppingButton`. En production, le proxy HTTPS doit
   laisser passer les WebSockets sur `/api/socket.io`. Le jeton n'étant vérifié
   qu'à la connexion, régénérer un lien coupe les connexions ouvertes du groupe
   (`GroupsService.onTokenRegenerated`).

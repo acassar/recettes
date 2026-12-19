@@ -1,6 +1,16 @@
 <script setup lang="ts">
 /** Icônes au trait de la maquette (24×24, couleur du texte). */
-export type IconName = 'home' | 'search' | 'plus' | 'cart' | 'heart' | 'chevron-down' | 'leaf'
+export type IconName =
+  | 'home'
+  | 'search'
+  | 'plus'
+  | 'cart'
+  | 'heart'
+  | 'chevron-down'
+  | 'leaf'
+  | 'share'
+  | 'check'
+  | 'close'
 
 defineProps<{ name: IconName; size?: number }>()
 </script>
@@ -34,5 +44,8 @@ defineProps<{ name: IconName; size?: number }>()
     />
     <path v-else-if="name === 'chevron-down'" d="M6 9l6 6 6-6" />
     <path v-else-if="name === 'leaf'" d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14zM5 19l7-7" />
+    <path v-else-if="name === 'share'" d="M4 12v7h16v-7M12 3v12M7 8l5-5 5 5" />
+    <path v-else-if="name === 'check'" d="M5 12l5 5 9-10" />
+    <path v-else-if="name === 'close'" d="M6 6l12 12M18 6L6 18" />
   </svg>
 </template>
