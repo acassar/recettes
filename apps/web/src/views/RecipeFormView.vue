@@ -183,7 +183,7 @@ function fill(r: RecipeDto) {
             catalog.value.find((c) => c.id === s.ingredientId) ?? {
               id: s.ingredientId,
               name: s.name,
-              category: i.category,
+              category: s.category,
               diet: i.diet,
               seasonMonths: s.seasonMonths,
             },
@@ -250,6 +250,12 @@ const toNumber = (value: string) => {
   return value.trim() === '' || Number.isNaN(n) ? null : n
 }
 
+/** Le remplacement hors saison vaut pour un produit précis : on l'oublie si on en change. */
+function resetReplacement(row: IngredientRow) {
+  row.replaceable = null
+  row.substitutes = []
+}
+
 function buildInput(): RecipeInput | string {
   const filled = rows.value.filter((r) => r.ingredient || r.search.trim())
   const unknown = filled.find((r) => !r.ingredient)
@@ -263,6 +269,10 @@ function buildInput(): RecipeInput | string {
   ] as const
   const badTime = times.find(([, v]) => v.trim() && toNumber(v) === null)
   if (badTime) return `Le temps de ${badTime[0]} doit être un nombre de minutes.`
+  const noSubstitute = filled.find((r) => r.replaceable === 'liste' && !r.substitutes.length)
+  if (noSubstitute) {
+    return `Choisis au moins un remplaçant pour « ${noSubstitute.search} », ou repasse-le en « Indispensable ».`
+  }
   const badQty = filled.find((r) => r.quantity.trim() && toNumber(r.quantity) === null)
   if (badQty) return `La quantité de « ${badQty.search} » n'est pas un nombre.`
   return {
@@ -479,6 +489,7 @@ function cancel() {
               :catalog="catalog"
               :label="`Ingrédient ${index + 1}`"
               @created="catalog.push($event)"
+              @update:model-value="(i) => i || resetReplacement(row)"
             />
             <div class="form__row-line">
               <input

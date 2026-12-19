@@ -163,6 +163,20 @@ describe('Recettes (e2e)', () => {
     const vide = await create(tarte({ ...tomate, replaceable: 'liste', substituteIds: [] }))
     expect(vide.ingredients[0]!.replaceable).toBeNull()
 
+    // Un légume ajouté par le groupe (mois inconnus) n'apporte aucun mois.
+    const blette: IngredientDto = (
+      await request(server)
+        .post('/api/ingredients')
+        .set(headers)
+        .send({ name: 'Blette du jardin', category: 'legume', diet: 'vegan' })
+        .expect(201)
+    ).body
+    const inconnu = await create(
+      tarte({ ...tomate, replaceable: 'liste', substituteIds: [blette.id] }),
+    )
+    expect(inconnu.seasonMonths).toEqual(fixe.seasonMonths)
+    expect(inconnu.ingredients[0]!.substitutes[0]).toMatchObject({ category: 'legume' })
+
     // Sans effet sur un produit disponible toute l'année ou sans saison.
     const oignon = await create({
       ...tarte(tomate),

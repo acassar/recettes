@@ -144,6 +144,11 @@ describe('Formulaire de recette', () => {
 
     await choice('Remplaçants au choix').trigger('click')
     expect(wrapper.get('.replace__result').text()).toBe('Choisis au moins un remplaçant.')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      'Choisis au moins un remplaçant pour « Potimarron »',
+    )
+    expect(sent).toBeUndefined()
     await wrapper.get('.replace__suggestion').trigger('click')
     expect(wrapper.get('.replace__tag').text()).toBe('Courgette')
     expect(wrapper.get('.replace__result').text()).toBe(

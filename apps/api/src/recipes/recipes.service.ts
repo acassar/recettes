@@ -6,6 +6,7 @@ import {
   recipeDiet,
   recipePhotoUrl,
   recipeSeasonMask,
+  substituteSeasonMask,
   type MemberRefDto,
   type RecipeData,
   type RecipeDto,
@@ -324,7 +325,7 @@ export class RecipesService {
       required.map(({ line, ingredient }) => ({
         seasonMask: ingredient.seasonMask,
         replaceable: line.replaceable,
-        substituteMasks: substitutesOf(line.substituteIds).map((s) => s.seasonMask),
+        substituteMasks: substitutesOf(line.substituteIds).map(substituteSeasonMask),
       })),
     )
 
@@ -357,6 +358,7 @@ export class RecipesService {
         substitutes: substitutesOf(line.substituteIds).map((s) => ({
           ingredientId: s.id,
           name: s.name,
+          category: s.category,
           seasonMonths: s.seasonMask === null ? null : maskToMonths(s.seasonMask),
         })),
       })),

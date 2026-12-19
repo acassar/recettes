@@ -5,6 +5,7 @@ import {
   COURSE_LABELS,
   DIET_LABELS,
   DIFFICULTY_LABELS,
+  PRODUCE_CATEGORIES,
   currentMonth,
   formatAmount,
   recipeNoteInputSchema,
@@ -137,7 +138,11 @@ function replacement(item: RecipeIngredientDto): { swap: boolean; text: string }
   if (item.replaceable === 'liste') {
     const all = item.substitutes.map((s) => lower(s.name))
     const now = item.substitutes
-      .filter((s) => s.seasonMonths === null || s.seasonMonths.includes(month))
+      .filter((s) =>
+        s.seasonMonths === null
+          ? !PRODUCE_CATEGORIES.includes(s.category)
+          : s.seasonMonths.includes(month),
+      )
       .map((s) => lower(s.name))
     if (swap && now.length) return { swap, text: `Hors saison : prends plutôt ${orList(now)}` }
     return { swap: false, text: `ou ${orList(all)}` }

@@ -4,6 +4,7 @@ import {
   lineSeasonMask,
   maskToMonths,
   monthsToMask,
+  substituteSeasonMask,
   type IngredientDto,
   type ReplaceableMode,
 } from '@recettes/shared'
@@ -44,7 +45,10 @@ const coveredMonths = computed(() => {
     seasonMask: monthsToMask(props.ingredient.seasonMonths ?? []),
     replaceable: replaceable.value,
     substituteMasks: substitutes.value.map((s) =>
-      s.seasonMonths === null ? null : monthsToMask(s.seasonMonths),
+      substituteSeasonMask({
+        category: s.category,
+        seasonMask: s.seasonMonths === null ? null : monthsToMask(s.seasonMonths),
+      }),
     ),
   })
   return maskToMonths(mask ?? 0)
@@ -59,6 +63,15 @@ function add(ingredient: IngredientDto) {
 function remove(id: string) {
   substitutes.value = substitutes.value.filter((s) => s.id !== id)
 }
+
+// Changer de produit sur la ligne repart de zéro.
+watch(
+  () => props.ingredient.id,
+  () => {
+    replaceable.value = null
+    substitutes.value = []
+  },
+)
 
 // Champ de recherche d'un autre remplaçant : vidé dès qu'un choix est fait.
 const picked = ref<IngredientDto | null>(null)

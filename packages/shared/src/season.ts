@@ -99,7 +99,10 @@ export type ReplaceableMode = (typeof REPLACEABLE_MODES)[number]
 /** Ligne de recette pour le calcul de saison. */
 export interface SeasonalLine extends SeasonalItem {
   replaceable?: ReplaceableMode | null
-  /** Masques des remplaçants (mode `liste`) ; `null` : remplaçant sans saison. */
+  /**
+   * Masques des remplaçants (mode `liste`) ; `null` : remplaçant sans saison
+   * (toute l'année). Voir `substituteSeasonMask()`.
+   */
   substituteMasks?: readonly (number | null)[]
 }
 

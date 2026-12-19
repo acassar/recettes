@@ -51,6 +51,7 @@ describe('Fiche recette', () => {
     const courgette: RecipeSubstituteDto = {
       ingredientId: 'i9',
       name: 'Courgette',
+      category: 'legume',
       seasonMonths: [6, 7, 8, 9],
     }
     const withPotimarron = (line: Partial<RecipeDto['ingredients'][number]>) => {
