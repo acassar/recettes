@@ -24,6 +24,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { public: true },
   },
   {
+    // Plein écran, sans barre du bas : le bouton « Voir N recettes » la remplace.
+    path: '/recherche/filtres',
+    name: 'search-filters',
+    component: () => import('@/views/SearchFiltersView.vue'),
+  },
+  {
     path: '/',
     component: AppLayout,
     children: [
