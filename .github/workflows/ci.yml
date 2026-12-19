@@ -52,3 +52,30 @@ jobs:
             echo "::error::Le schéma a changé sans migration : lance 'pnpm --filter @recettes/api db:generate'."
             exit 1
           fi
+
+  docker:
+    name: Images Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Image de l'API
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: api
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Image du proxy et du front
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: web
+          cache-from: type=gha
+
+      - name: Configuration compose valide
+        working-directory: deploy
+        run: cp .env.example .env && docker compose config --quiet
