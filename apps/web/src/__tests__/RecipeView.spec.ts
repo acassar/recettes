@@ -17,7 +17,12 @@ async function mountView() {
 
 type Route = Parameters<typeof mockFetch>[0]
 const mockGroupFetch = (route: Route) =>
-  mockFetch((url, init) => (url === '/api/groups/secret' ? { body: group } : route(url, init)))
+  mockFetch((url, init) => {
+    if (url === '/api/groups/secret') return { body: group }
+    if (url === '/api/shopping-list')
+      return { body: { id: 'l1', name: 'Courses', recipes: [], items: [] } }
+    return route(url, init)
+  })
 
 describe('Fiche recette', () => {
   beforeEach(() => {

@@ -13,6 +13,7 @@ import {
   type RecipeNoteDto,
 } from '@recettes/shared'
 import { ApiError, api } from '@/api/client'
+import AddToShoppingButton from '@/components/AddToShoppingButton.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import RecipeLinks from '@/components/sharing/RecipeLinks.vue'
 import SendRecipePanel from '@/components/sharing/SendRecipePanel.vue'
@@ -271,11 +272,7 @@ function back() {
           <span class="recipe__dot recipe__dot--season" aria-hidden="true" />
           produit de saison en ce moment
         </p>
-        <button type="button" class="btn recipe__cart" disabled>
-          <AppIcon name="cart" :size="20" />
-          Ajouter aux courses
-          <span class="recipe__soon">bientôt</span>
-        </button>
+        <AddToShoppingButton v-if="!recipe.deletedAt" :recipe-id="recipe.id" :servings="servings" />
       </section>
 
       <section v-if="!recipe.deletedAt" class="recipe__send">
@@ -628,19 +625,6 @@ function back() {
   align-items: center;
   gap: 6px;
   font-size: 13px;
-}
-
-.recipe__cart {
-  height: 52px;
-  font-size: 16px;
-}
-
-.recipe__soon {
-  font-size: 12px;
-  font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: rgb(255 255 255 / 20%);
 }
 
 .recipe__send {
