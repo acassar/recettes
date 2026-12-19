@@ -123,7 +123,7 @@ Détail et commentaires dans [`apps/api/src/db/schema.ts`](apps/api/src/db/schem
 | `ingredients`           | catalogue commun : rayon, régime, mois de saison (masque binaire)               |
 | `recipes`               | titre, parts, temps, type de plat, difficulté, étapes, photo, auteur, corbeille |
 | `recipe_groups`         | groupes où une recette apparaît                                                 |
-| `recipe_ingredients`    | quantité, unité, précision, sous-partie, facultatif                             |
+| `recipe_ingredients`    | quantité, unité, précision, sous-partie, facultatif, remplaçable hors saison    |
 | `tags`, `recipe_tags`   | étiquettes libres (« Batch cooking », « Sans four »…)                           |
 | `favorites`             | favoris par personne                                                            |
 | `recipe_notes`          | notes du groupe sur une recette (astuce, variante), signées                     |
@@ -147,7 +147,12 @@ Règles importantes :
 - **Saison calculée.** Une recette est de saison un mois donné si tous ses
   fruits, légumes et herbes le sont. Les produits disponibles toute l'année
   (oignon, ail, carotte…) et ceux sans saison (épicerie, viande…) ne comptent
-  pas. Une recette sans produit saisonnier est « intemporelle ». Code :
+  pas. Une recette sans produit saisonnier est « intemporelle ». Un produit
+  frais peut être **remplaçable** (`recipe_ingredients.replaceable`) :
+  `saison` (« ou tout autre légume de saison ») ne restreint plus la recette ;
+  `liste` ajoute les mois des remplaçants choisis (`substitute_ids`, un
+  remplaçant sans saison vaut toute l'année). Une recette dont tous les
+  produits frais sont remplaçables est de saison toute l'année. Code :
   `recipeSeasonMask()` dans `packages/shared/src/season.ts`.
 - **Régime calculé.** Chaque ingrédient a un régime (`vegan`, `vegetarien`,
   `poisson`, `viande`) ; la recette prend le moins strict. Code :

@@ -31,7 +31,13 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
-import { COURSES, DIETS, DIFFICULTIES, INGREDIENT_CATEGORIES } from '@recettes/shared'
+import {
+  COURSES,
+  DIETS,
+  DIFFICULTIES,
+  INGREDIENT_CATEGORIES,
+  REPLACEABLE_MODES,
+} from '@recettes/shared'
 
 const id = () =>
   text('id')
@@ -168,6 +174,17 @@ export const recipeIngredients = sqliteTable(
     /** Sous-partie de la recette : « Pour la pâte »… */
     section: text('section'),
     optional: integer('optional', { mode: 'boolean' }).notNull().default(false),
+    /**
+     * Remplaçable hors saison : `saison` (« ou tout autre légume de saison »)
+     * ou `liste` (remplaçants choisis dans `substitute_ids`). `null` :
+     * indispensable. Calcul : `recipeSeasonMask()` dans `@recettes/shared`.
+     */
+    replaceable: text('replaceable', { enum: REPLACEABLE_MODES }),
+    /** Identifiants d'ingrédients du catalogue (mode `liste`), dans l'ordre. */
+    substituteIds: text('substitute_ids', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
   },
   (t) => [
     index('recipe_ingredients_recipe_idx').on(t.recipeId),

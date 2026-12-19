@@ -33,6 +33,8 @@ describe('recipeInputSchema', () => {
       note: null,
       section: null,
       optional: false,
+      replaceable: null,
+      substituteIds: [],
     })
   })
 
@@ -40,8 +42,13 @@ describe('recipeInputSchema', () => {
     const base = { title: 'Houmous', servings: 4, course: 'entree' }
     const parsed = recipeInputSchema.parse({
       ...base,
-      ingredients: [{ name: ' Tahini ' }, { ingredientId: 'abc', name: 'ignoré' }],
+      ingredients: [
+        { name: ' Tahini ', replaceable: 'liste', substituteIds: ['x'] },
+        { ingredientId: 'abc', name: 'ignoré' },
+      ],
     })
+    // Hors catalogue, pas de saison connue : rien à remplacer.
+    expect(parsed.ingredients[0]).toMatchObject({ replaceable: null, substituteIds: [] })
     expect(parsed.ingredients.map((i) => [i.ingredientId, i.name])).toEqual([
       [null, 'Tahini'],
       ['abc', null],

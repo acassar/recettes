@@ -16,13 +16,23 @@ import {
   type Difficulty,
   type TimeBucketId,
 } from './recipes.js'
-import { ALL_MONTHS, seasonOfMonth, type Month, type SeasonName } from './season.js'
+import {
+  ALL_MONTHS,
+  seasonOfMonth,
+  type Month,
+  type ReplaceableMode,
+  type SeasonName,
+} from './season.js'
 
 export interface RecipeSummaryIngredient {
   /** `null` : ingrédient hors catalogue (compte pour la recherche texte, pas pour les filtres). */
   id: string | null
   name: string
   optional: boolean
+  /** Remplaçable hors saison : la recette se fait aussi sans lui. */
+  replaceable: ReplaceableMode | null
+  /** Remplaçants choisis (mode `liste`). */
+  substituteIds: string[]
 }
 
 /** Une recette dans une liste (accueil, recherche, favoris). */
@@ -253,6 +263,14 @@ export function textScore(r: RecipeSummaryDto, q: string): number {
   return score
 }
 
+/** L'ingrédient est-il indispensable si l'on veut éviter `excluded` ? */
+function isRequiredDespite(i: RecipeSummaryIngredient, excluded: readonly string[]): boolean {
+  if (i.optional || i.id === null || !excluded.includes(i.id)) return false
+  if (i.replaceable === 'saison') return false
+  if (i.replaceable === 'liste') return i.substituteIds.every((id) => excluded.includes(id))
+  return true
+}
+
 export function matchesFilters(r: RecipeSummaryDto, f: SearchFilters, month: Month): boolean {
   if (f.diet && DIET_RANK[r.diet] > DIET_RANK[f.diet]) return false
   if (f.seasons.length && !f.seasons.some((s) => matchesSeason(r, s, month))) return false
@@ -261,12 +279,11 @@ export function matchesFilters(r: RecipeSummaryDto, f: SearchFilters, month: Mon
   if (f.difficulties.length && (!r.difficulty || !f.difficulties.includes(r.difficulty))) {
     return false
   }
-  const ingredientIds = new Set(r.ingredients.map((i) => i.id))
+  // « Avec » trouve aussi les recettes où l'ingrédient est un remplaçant ;
+  // « sans » épargne celles où on peut le remplacer.
+  const ingredientIds = new Set(r.ingredients.flatMap((i) => [i.id, ...i.substituteIds]))
   if (!f.withIngredients.every((id) => ingredientIds.has(id))) return false
-  if (
-    r.ingredients.some((i) => !i.optional && i.id !== null && f.withoutIngredients.includes(i.id))
-  )
-    return false
+  if (r.ingredients.some((i) => isRequiredDespite(i, f.withoutIngredients))) return false
   const tags = new Set(r.tags.map(normalizeText))
   if (!f.tags.every((t) => tags.has(normalizeText(t)))) return false
   if (f.addedBy.length && !(r.createdByMemberId && f.addedBy.includes(r.createdByMemberId))) {

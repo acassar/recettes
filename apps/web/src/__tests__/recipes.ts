@@ -40,6 +40,8 @@ export function recipe(overrides: Partial<RecipeDto> = {}): RecipeDto {
         note: null,
         section: null,
         optional: false,
+        replaceable: null,
+        substitutes: [],
       },
       {
         id: 'l2',
@@ -53,6 +55,8 @@ export function recipe(overrides: Partial<RecipeDto> = {}): RecipeDto {
         note: 'émincé',
         section: null,
         optional: false,
+        replaceable: null,
+        substitutes: [],
       },
     ],
     tags: ['Réconfort'],

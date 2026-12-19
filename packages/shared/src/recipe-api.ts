@@ -4,7 +4,7 @@ import type { Diet } from './diet.js'
 import { INGREDIENT_CATEGORIES, type IngredientCategory } from './ingredients.js'
 import { DIETS } from './diet.js'
 import { COURSES, DIFFICULTIES, type Course, type Difficulty } from './recipes.js'
-import type { Month } from './season.js'
+import { REPLACEABLE_MODES, type Month, type ReplaceableMode } from './season.js'
 
 /**
  * Contrat HTTP de la création, de l'édition et de la fiche d'une recette.
@@ -33,8 +33,8 @@ const minutes = z
 
 /**
  * Une ligne d'ingrédient : soit un ingrédient du catalogue (`ingredientId`),
- * soit un nom libre hors catalogue (`name`), qui n'a pas de rayon et ne
- * compte ni pour la saison ni pour le régime.
+ * soit un nom libre hors catalogue (`name`), sans rayon ni saison, et de
+ * régime inconnu.
  */
 export const recipeIngredientInputSchema = z
   .object({
@@ -54,12 +54,26 @@ export const recipeIngredientInputSchema = z
     note: optionalText(120, 'Précision'),
     section: optionalText(60, 'Sous-partie'),
     optional: z.boolean().default(false),
+    /** Remplaçable hors saison (fruits, légumes, herbes) : voir `ReplaceableMode`. */
+    replaceable: z
+      .enum(REPLACEABLE_MODES, 'Remplacement inconnu')
+      .nullish()
+      .transform((v) => v ?? null),
+    /** Remplaçants choisis (mode `liste`), dans l'ordre voulu. */
+    substituteIds: z
+      .array(z.string().min(1))
+      .max(12, '12 remplaçants au plus')
+      .default([])
+      .transform((ids) => [...new Set(ids)]),
   })
   .refine((i) => i.ingredientId !== null || i.name !== null, {
     message: "Indique le nom de l'ingrédient",
     path: ['name'],
   })
-  .transform((i) => ({ ...i, name: i.ingredientId === null ? i.name : null }))
+  // Hors catalogue : pas de nom en double, ni de remplacement (sans saison connue).
+  .transform((i) =>
+    i.ingredientId === null ? { ...i, replaceable: null, substituteIds: [] } : { ...i, name: null },
+  )
 export type RecipeIngredientInput = z.input<typeof recipeIngredientInputSchema>
 
 export const recipeInputSchema = z.object({
@@ -151,6 +165,16 @@ export interface RecipeIngredientDto {
   note: string | null
   section: string | null
   optional: boolean
+  /** Remplaçable hors saison ; `null` : ingrédient indispensable. */
+  replaceable: ReplaceableMode | null
+  /** Remplaçants choisis (mode `liste`), avec leurs mois de saison. */
+  substitutes: RecipeSubstituteDto[]
+}
+
+export interface RecipeSubstituteDto {
+  ingredientId: string
+  name: string
+  seasonMonths: Month[] | null
 }
 
 export interface RecipeNoteDto {

@@ -59,6 +59,8 @@ export class SearchService {
         optional: boolean
         diet: (typeof ingredients.$inferSelect)['diet'] | null
         seasonMask: number | null
+        replaceable: (typeof recipeIngredients.$inferSelect)['replaceable']
+        substituteIds: string[]
       }[]
     >()
     for (const row of this.db
@@ -70,6 +72,8 @@ export class SearchService {
         optional: recipeIngredients.optional,
         diet: ingredients.diet,
         seasonMask: ingredients.seasonMask,
+        replaceable: recipeIngredients.replaceable,
+        substituteIds: recipeIngredients.substituteIds,
       })
       .from(recipeIngredients)
       .leftJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
@@ -79,6 +83,21 @@ export class SearchService {
       const { recipeId, name, freeName, ...ingredient } = row
       push(ingredientsByRecipe, recipeId, { ...ingredient, name: name ?? freeName ?? '' })
     }
+
+    // Mois de saison des remplaçants (mode `liste`), pour le calcul de saison.
+    const substituteIds = [
+      ...new Set([...ingredientsByRecipe.values()].flat().flatMap((i) => i.substituteIds)),
+    ]
+    const seasonMasks = new Map(
+      substituteIds.length
+        ? this.db
+            .select({ id: ingredients.id, seasonMask: ingredients.seasonMask })
+            .from(ingredients)
+            .where(inArray(ingredients.id, substituteIds))
+            .all()
+            .map((i) => [i.id, i.seasonMask] as const)
+        : [],
+    )
 
     const tagsByRecipe = new Map<string, string[]>()
     for (const row of this.db
@@ -106,13 +125,16 @@ export class SearchService {
       const items = ingredientsByRecipe.get(r.id) ?? []
       // Un ingrédient facultatif ne restreint ni la saison ni le régime :
       // on peut faire la recette sans lui.
-      // Hors catalogue, régime inconnu : prudence (voir `UNKNOWN_INGREDIENT`).
-      const required = items
-        .filter((i) => !i.optional)
-        .map((i) =>
-          i.diet === null ? UNKNOWN_INGREDIENT : { diet: i.diet, seasonMask: i.seasonMask },
-        )
-      const seasonMask = recipeSeasonMask(required)
+      const required = items.filter((i) => !i.optional)
+      const seasonMask = recipeSeasonMask(
+        required.map((i) => ({
+          ...i,
+          substituteMasks: i.substituteIds.flatMap((id) => {
+            const mask = seasonMasks.get(id)
+            return mask === undefined ? [] : [mask]
+          }),
+        })),
+      )
       const minutes = totalMinutes(r)
       return {
         id: r.id,
@@ -123,9 +145,18 @@ export class SearchService {
         difficulty: r.difficulty,
         servings: r.servings,
         totalMinutes: minutes > 0 ? minutes : null,
-        diet: recipeDiet(required),
+        // Hors catalogue, régime inconnu : prudence (voir `UNKNOWN_INGREDIENT`).
+        diet: recipeDiet(
+          required.map((i) => (i.diet === null ? UNKNOWN_INGREDIENT : { diet: i.diet })),
+        ),
         seasonMonths: seasonMask === null ? null : maskToMonths(seasonMask),
-        ingredients: items.map(({ id, name, optional }) => ({ id, name, optional })),
+        ingredients: items.map(({ id, name, optional, replaceable, substituteIds }) => ({
+          id,
+          name,
+          optional,
+          replaceable,
+          substituteIds,
+        })),
         tags: tagsByRecipe.get(r.id) ?? [],
         createdByMemberId: r.createdByMemberId,
         favoritedBy: favoritesByRecipe.get(r.id) ?? [],

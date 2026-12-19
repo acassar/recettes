@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2b611740-00cb-44fa-a590-8994a33971e8",
+  "id": "199ca974-ed3e-4641-8e24-4be505967cb1",
   "prevId": "8b8c7788-85ec-4b2d-bb4d-d85f51f3dfa7",
   "tables": {
     "favorites": {
@@ -364,14 +364,7 @@
           "name": "ingredient_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "autoincrement": false
         },
         "position": {
@@ -416,6 +409,21 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "replaceable": {
+          "name": "replaceable",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "substitute_ids": {
+          "name": "substitute_ids",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
         }
       },
       "indexes": {
