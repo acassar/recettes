@@ -19,7 +19,8 @@ import {
 import { ALL_MONTHS, seasonOfMonth, type Month, type SeasonName } from './season.js'
 
 export interface RecipeSummaryIngredient {
-  id: string
+  /** `null` : ingrédient hors catalogue (compte pour la recherche texte, pas pour les filtres). */
+  id: string | null
   name: string
   optional: boolean
 }
@@ -262,7 +263,10 @@ export function matchesFilters(r: RecipeSummaryDto, f: SearchFilters, month: Mon
   }
   const ingredientIds = new Set(r.ingredients.map((i) => i.id))
   if (!f.withIngredients.every((id) => ingredientIds.has(id))) return false
-  if (r.ingredients.some((i) => !i.optional && f.withoutIngredients.includes(i.id))) return false
+  if (
+    r.ingredients.some((i) => !i.optional && i.id !== null && f.withoutIngredients.includes(i.id))
+  )
+    return false
   const tags = new Set(r.tags.map(normalizeText))
   if (!f.tags.every((t) => tags.has(normalizeText(t)))) return false
   if (f.addedBy.length && !(r.createdByMemberId && f.addedBy.includes(r.createdByMemberId))) {

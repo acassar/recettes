@@ -207,7 +207,9 @@ export class RecipesService {
   }
 
   private writeChildren(tx: Tx, recipeId: string, data: RecipeData): void {
-    const ids = [...new Set(data.ingredients.map((i) => i.ingredientId))]
+    const ids = [
+      ...new Set(data.ingredients.flatMap((i) => (i.ingredientId ? [i.ingredientId] : []))),
+    ]
     if (ids.length) {
       const known = tx
         .select({ id: ingredients.id })
@@ -219,6 +221,8 @@ export class RecipesService {
           'Un ingrédient est inconnu : choisis-le dans la liste ou ajoute-le.',
         )
       }
+    }
+    if (data.ingredients.length) {
       tx.insert(recipeIngredients)
         .values(data.ingredients.map((i, position) => ({ ...i, recipeId, position })))
         .run()
@@ -255,7 +259,7 @@ export class RecipesService {
     const lines = this.db
       .select({ line: recipeIngredients, ingredient: ingredients })
       .from(recipeIngredients)
-      .innerJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
+      .leftJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
       .where(eq(recipeIngredients.recipeId, recipe.id))
       .orderBy(asc(recipeIngredients.position))
       .all()
@@ -286,8 +290,8 @@ export class RecipesService {
       ...notes.map((n) => n.memberId),
     ])
     const person = (id: string | null) => (id ? (people.get(id) ?? null) : null)
-    // Un ingrédient facultatif ne compte ni pour la saison ni pour le régime.
-    const required = lines.filter((l) => !l.line.optional).map((l) => l.ingredient)
+    // Un ingrédient facultatif ou hors catalogue ne compte ni pour la saison ni pour le régime.
+    const required = lines.flatMap((l) => (!l.line.optional && l.ingredient ? [l.ingredient] : []))
     const seasonMask = recipeSeasonMask(required)
 
     return {
@@ -305,11 +309,11 @@ export class RecipesService {
       photoUrl: recipePhotoUrl(recipe.photoPath),
       ingredients: lines.map(({ line, ingredient }) => ({
         id: line.id,
-        ingredientId: ingredient.id,
-        name: ingredient.name,
-        category: ingredient.category,
-        diet: ingredient.diet,
-        seasonMonths: ingredient.seasonMask === null ? null : maskToMonths(ingredient.seasonMask),
+        ingredientId: ingredient?.id ?? null,
+        name: ingredient?.name ?? line.name ?? '',
+        category: ingredient?.category ?? null,
+        diet: ingredient?.diet ?? null,
+        seasonMonths: ingredient?.seasonMask == null ? null : maskToMonths(ingredient.seasonMask),
         quantity: line.quantity,
         unit: line.unit,
         note: line.note,

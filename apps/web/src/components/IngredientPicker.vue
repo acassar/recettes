@@ -5,6 +5,9 @@ import {
   DIET_LABELS,
   INGREDIENT_CATEGORIES,
   INGREDIENT_CATEGORY_LABELS,
+  findSameIngredient,
+  matchIngredients,
+  suggestIngredient,
   type CreateIngredientInput,
   type Diet,
   type IngredientCategory,
@@ -13,43 +16,44 @@ import {
 import { api } from '@/api/client'
 
 /**
- * Choix d'un ingrédient du catalogue commun, avec recherche sans accents.
- * S'il n'existe pas, on peut l'ajouter (rayon et régime) sans quitter le formulaire.
+ * Choix d'un ingrédient du catalogue commun. La recherche tolère les écritures
+ * proches (accents, « oe » pour « œ », pluriel, fautes légères). S'il n'existe
+ * pas, on peut l'ajouter (rayon et régime) sans quitter le formulaire, ou le
+ * garder tel quel, hors catalogue.
  */
-const props = defineProps<{ catalog: IngredientDto[]; label: string }>()
+const props = defineProps<{
+  catalog: IngredientDto[]
+  label: string
+  /** Identifiant du champ, pour y amener la personne en cas d'erreur. */
+  inputId?: string
+  /** Identifiant du message d'erreur affiché sous la ligne, s'il y en a un. */
+  errorId?: string
+}>()
 const selected = defineModel<IngredientDto | null>({ required: true })
 const search = defineModel<string>('search', { required: true })
 const emit = defineEmits<{ created: [ingredient: IngredientDto] }>()
 
-const id = useId()
+const fallbackId = useId()
+const id = computed(() => props.inputId ?? fallbackId)
 const open = ref(false)
 const creating = ref(false)
 const newCategory = ref<IngredientCategory>('legume')
 const newDiet = ref<Diet>('vegan')
 const createError = ref<string | null>(null)
 
-const normalize = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-    .trim()
+const matches = computed(() =>
+  !search.value.trim() || selected.value ? [] : matchIngredients(search.value, props.catalog),
+)
 
-const matches = computed(() => {
-  const q = normalize(search.value)
-  if (!q || selected.value) return []
-  const starts: IngredientDto[] = []
-  const contains: IngredientDto[] = []
-  for (const i of props.catalog) {
-    const name = normalize(i.name)
-    if (name.startsWith(q)) starts.push(i)
-    else if (name.includes(q)) contains.push(i)
-  }
-  return [...starts, ...contains].slice(0, 6)
-})
+/** Même ingrédient écrit autrement : « Oeufs » pour « Œuf ». */
+const exact = computed(() => findSameIngredient(search.value, props.catalog))
 
-const exact = computed(() =>
-  props.catalog.find((i) => normalize(i.name) === normalize(search.value)),
+/** Hors catalogue : un nom tapé qui ne correspond à aucun ingrédient. */
+const unlisted = computed(() => !selected.value && search.value.trim() !== '' && !exact.value)
+
+/** « Tu voulais dire… ? » pour une faute de frappe. */
+const suggestion = computed(() =>
+  unlisted.value ? suggestIngredient(search.value, props.catalog) : undefined,
 )
 
 function onInput(value: string) {
@@ -66,10 +70,15 @@ function pick(ingredient: IngredientDto) {
   creating.value = false
 }
 
-/** En quittant le champ, un nom exact du catalogue est retenu sans clic. */
+/** En quittant le champ, un nom du catalogue (même écrit autrement) est retenu sans clic. */
 function onBlur() {
   open.value = false
   if (!selected.value && exact.value) pick(exact.value)
+}
+
+function startCreating() {
+  creating.value = true
+  createError.value = null
 }
 
 async function create() {
@@ -90,6 +99,9 @@ async function create() {
     createError.value = error instanceof Error ? error.message : 'Une erreur est survenue.'
   }
 }
+
+/** Pour amener la personne sur cette ligne et proposer l'ajout au catalogue. */
+defineExpose({ startCreating })
 </script>
 
 <template>
@@ -100,6 +112,8 @@ async function create() {
       class="field picker__input"
       :class="{ 'picker__input--ok': selected }"
       :aria-label="label"
+      :aria-invalid="errorId ? true : undefined"
+      :aria-describedby="errorId"
       placeholder="Ingrédient"
       autocomplete="off"
       autocapitalize="off"
@@ -115,15 +129,21 @@ async function create() {
         </button>
       </li>
     </ul>
-    <button
-      v-if="!selected && search.trim() && !exact && !creating"
-      type="button"
-      class="picker__add"
-      @mousedown.prevent
-      @click="creating = true"
-    >
-      Ajouter « {{ search.trim() }} » au catalogue
-    </button>
+    <div v-if="unlisted && !creating" class="picker__unlisted">
+      <span class="picker__badge">Hors catalogue</span>
+      <button
+        v-if="suggestion"
+        type="button"
+        class="picker__link"
+        @mousedown.prevent
+        @click="pick(suggestion)"
+      >
+        Tu voulais dire « {{ suggestion.name }} » ?
+      </button>
+      <button type="button" class="picker__link" @mousedown.prevent @click="startCreating">
+        Ajouter « {{ search.trim() }} » au catalogue
+      </button>
+    </div>
     <div v-if="creating" class="card picker__create">
       <label>
         Rayon
@@ -191,8 +211,24 @@ async function create() {
   background: var(--c-accent-soft);
 }
 
-.picker__add {
-  align-self: flex-start;
+.picker__unlisted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+
+.picker__badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--c-bg);
+  border: 1px solid var(--c-border);
+  color: var(--c-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.picker__link {
   min-height: 36px;
   padding: 0;
   border: 0;
@@ -200,6 +236,7 @@ async function create() {
   color: var(--c-accent);
   font-size: 14px;
   font-weight: 600;
+  text-align: left;
   cursor: pointer;
 }
 

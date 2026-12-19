@@ -153,9 +153,13 @@ export const recipeIngredients = sqliteTable(
     recipeId: text('recipe_id')
       .notNull()
       .references(() => recipes.id, { onDelete: 'cascade' }),
-    ingredientId: text('ingredient_id')
-      .notNull()
-      .references(() => ingredients.id, { onDelete: 'restrict' }),
+    /** Ingrédient du catalogue, ou `null` pour un ingrédient hors catalogue (voir `name`). */
+    ingredientId: text('ingredient_id').references(() => ingredients.id, { onDelete: 'restrict' }),
+    /**
+     * Nom saisi librement quand l'ingrédient n'est pas au catalogue : pas de
+     * rayon dans les courses, ne compte ni pour la saison ni pour le régime.
+     */
+    name: text('name'),
     position: integer('position').notNull(),
     quantity: real('quantity'),
     unit: text('unit'),

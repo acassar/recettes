@@ -2,6 +2,7 @@ import { Body, Controller, Get, Inject, Post, UseGuards } from '@nestjs/common'
 import { asc } from 'drizzle-orm'
 import {
   createIngredientSchema,
+  findSameIngredient,
   maskToMonths,
   type CreateIngredientInput,
   type IngredientDto,
@@ -36,17 +37,13 @@ export class IngredientsController {
 
   /**
    * Ajoute un ingrédient absent du catalogue (sans saison : il ne change pas
-   * la saison des recettes). S'il existe déjà, casse ignorée, on le renvoie.
+   * la saison des recettes). S'il existe déjà, même écrit autrement (casse,
+   * accents, ligature, pluriel : « oeufs » pour « Œuf »), on le renvoie.
    */
   @Post()
   create(@Body({ schema: createIngredientSchema }) body: CreateIngredientInput): IngredientDto {
-    // `lower()` de SQLite ignore les accents (« Épinards » ≠ « épinards ») : on compare en JS.
-    const key = body.name.toLocaleLowerCase('fr')
-    const existing = this.db
-      .select()
-      .from(ingredients)
-      .all()
-      .find((i) => i.name.toLocaleLowerCase('fr') === key)
+    // `lower()` de SQLite ignore les accents : on compare en JS.
+    const existing = findSameIngredient(body.name, this.db.select().from(ingredients).all())
     if (existing) return toDto(existing)
     return toDto(
       this.db

@@ -53,10 +53,10 @@ export class SearchService {
     const ingredientsByRecipe = new Map<
       string,
       {
-        id: string
+        id: string | null
         name: string
         optional: boolean
-        diet: (typeof ingredients.$inferSelect)['diet']
+        diet: (typeof ingredients.$inferSelect)['diet'] | null
         seasonMask: number | null
       }[]
     >()
@@ -65,17 +65,18 @@ export class SearchService {
         recipeId: recipeIngredients.recipeId,
         id: ingredients.id,
         name: ingredients.name,
+        freeName: recipeIngredients.name,
         optional: recipeIngredients.optional,
         diet: ingredients.diet,
         seasonMask: ingredients.seasonMask,
       })
       .from(recipeIngredients)
-      .innerJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
+      .leftJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
       .where(inArray(recipeIngredients.recipeId, ids))
       .orderBy(asc(recipeIngredients.position))
       .all()) {
-      const { recipeId, ...ingredient } = row
-      push(ingredientsByRecipe, recipeId, ingredient)
+      const { recipeId, name, freeName, ...ingredient } = row
+      push(ingredientsByRecipe, recipeId, { ...ingredient, name: name ?? freeName ?? '' })
     }
 
     const tagsByRecipe = new Map<string, string[]>()
@@ -104,7 +105,10 @@ export class SearchService {
       const items = ingredientsByRecipe.get(r.id) ?? []
       // Un ingrédient facultatif ne restreint ni la saison ni le régime :
       // on peut faire la recette sans lui.
-      const required = items.filter((i) => !i.optional)
+      // Un ingrédient hors catalogue (sans régime connu) ne compte pas non plus.
+      const required = items.flatMap((i) =>
+        !i.optional && i.diet !== null ? [{ diet: i.diet, seasonMask: i.seasonMask }] : [],
+      )
       const seasonMask = recipeSeasonMask(required)
       const minutes = totalMinutes(r)
       return {
