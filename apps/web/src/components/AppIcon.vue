@@ -11,6 +11,9 @@ export type IconName =
   | 'back'
   | 'leaf'
   | 'link'
+  | 'share'
+  | 'check'
+  | 'close'
 
 defineProps<{ name: IconName; size?: number }>()
 </script>
@@ -50,5 +53,8 @@ defineProps<{ name: IconName; size?: number }>()
       d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
     />
     <path v-else-if="name === 'leaf'" d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14zM5 19l7-7" />
+    <path v-else-if="name === 'share'" d="M4 12v7h16v-7M12 3v12M7 8l5-5 5 5" />
+    <path v-else-if="name === 'check'" d="M5 12l5 5 9-10" />
+    <path v-else-if="name === 'close'" d="M6 6l12 12M18 6L6 18" />
   </svg>
 </template>

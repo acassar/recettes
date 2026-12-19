@@ -12,12 +12,13 @@
     "lint": "oxlint . && eslint . --cache"
   },
   "dependencies": {
-    "pinia": "^4.1.0",
-    "vue": "^3.5.47",
-    "vue-router": "^5.6.1",
-    "@recettes/shared": "workspace:*",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/inter": "^5.3.2",
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2"
+    "@recettes/shared": "workspace:*",
+    "pinia": "^4.1.0",
+    "socket.io-client": "^4.8.4",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
   },
   "devDependencies": {
     "@tsconfig/node26": "^26.0.2",
