@@ -8,6 +8,8 @@ import { CONFIG, DB } from '../src/db/database.module.js'
 import { loadConfig } from '../src/config.js'
 import { openReadyDatabase } from '../src/db/database.js'
 import { GroupsService } from '../src/groups/groups.service.js'
+import type { Db } from '../src/db/database.js'
+import { recipeGroups, recipes } from '../src/db/schema.js'
 
 describe('API (e2e)', () => {
   let app: INestApplication<App>
@@ -70,5 +72,86 @@ describe('API (e2e)', () => {
 
     const current = await request(server).get('/api/groups/current').set('X-Group-Token', token)
     expect(current.body.name).toBe('Nous deux')
+  })
+
+  it('crée un groupe, le renomme et change son lien', async () => {
+    const server = app.getHttpServer()
+    await request(server).post('/api/groups').send({ name: 'Famille' }).expect(401)
+    const adrien = await request(server)
+      .post(`/api/groups/${token}/members`)
+      .send({ name: 'Adrien' })
+    const created = await request(server)
+      .post('/api/groups')
+      .set('X-Group-Token', token)
+      .set('X-Member-Id', adrien.body.id)
+      .send({ name: ' Famille ' })
+      .expect(201)
+    expect(created.body.group).toMatchObject({ name: 'Famille', members: [{ name: 'Adrien' }] })
+    expect(created.body.memberId).toBe(created.body.group.members[0].id)
+
+    const famille = created.body.token as string
+    await request(server)
+      .patch('/api/groups/current')
+      .set('X-Group-Token', famille)
+      .send({ name: 'La famille' })
+      .expect(200)
+    const renewed = await request(server)
+      .post('/api/groups/current/token')
+      .set('X-Group-Token', famille)
+      .expect(200)
+    await request(server).get(`/api/groups/${famille}`).expect(404)
+    const opened = await request(server).get(`/api/groups/${renewed.body.token}`).expect(200)
+    expect(opened.body.name).toBe('La famille')
+  })
+
+  it('partage, copie et délie une recette entre groupes', async () => {
+    const server = app.getHttpServer()
+    const db = app.get<Db>(DB)
+    const groupsService = new GroupsService(db)
+    const nous = groupsService.getByToken(token)
+    const famille = groupsService.createGroup('Famille')
+    const recipe = db
+      .insert(recipes)
+      .values({ title: 'Gratin', ownerGroupId: nous.id })
+      .returning()
+      .get()
+    db.insert(recipeGroups).values({ recipeId: recipe.id, groupId: nous.id }).run()
+    const auth = (t: string) => ({ 'X-Group-Token': t })
+
+    await request(server).get(`/api/recipes/${recipe.id}/links`).expect(401)
+    await request(server)
+      .post(`/api/recipes/${recipe.id}/send`)
+      .set(auth(token))
+      .send({ targetToken: famille.token, mode: 'déplacer' })
+      .expect(400)
+
+    const shared = await request(server)
+      .post(`/api/recipes/${recipe.id}/send`)
+      .set(auth(token))
+      .send({ targetToken: famille.token, mode: 'share' })
+      .expect(201)
+    expect(shared.body).toMatchObject({ mode: 'share', recipeId: recipe.id, groupName: 'Famille' })
+    const links = await request(server)
+      .get(`/api/recipes/${recipe.id}/links`)
+      .set(auth(famille.token))
+      .expect(200)
+    expect(links.body.groups.map((g: { name: string }) => g.name)).toEqual(['Nous deux', 'Famille'])
+
+    const unlinked = await request(server)
+      .post(`/api/recipes/${recipe.id}/unlink`)
+      .set(auth(famille.token))
+      .expect(200)
+    expect(unlinked.body.recipeId).not.toBe(recipe.id)
+    await request(server)
+      .get(`/api/recipes/${recipe.id}/links`)
+      .set(auth(famille.token))
+      .expect(404)
+
+    const copied = await request(server)
+      .post(`/api/recipes/${recipe.id}/send`)
+      .set(auth(token))
+      .send({ targetToken: famille.token, mode: 'copy' })
+      .expect(201)
+    expect(copied.body.recipeId).not.toBe(recipe.id)
   })
 })

@@ -1,11 +1,15 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common'
 import {
   createMemberSchema,
+  groupNameInputSchema,
   type CreateMemberInput,
+  type CreatedGroupDto,
   type GroupDto,
+  type GroupNameInput,
+  type GroupTokenDto,
   type MemberDto,
 } from '@recettes/shared'
-import { CurrentGroup, GroupTokenGuard } from './group-token.guard.js'
+import { CurrentGroup, CurrentMemberId, GroupTokenGuard } from './group-token.guard.js'
 import { GroupsService, type GroupRow } from './groups.service.js'
 
 @Controller('groups')
@@ -17,6 +21,43 @@ export class GroupsController {
   @UseGuards(GroupTokenGuard)
   current(@CurrentGroup() group: GroupRow): GroupDto {
     return this.groups.toDto(group)
+  }
+
+  /**
+   * Crée un groupe depuis l'app. Réservé aux personnes déjà dans un groupe
+   * (jeton requis), pour qu'un inconnu ne puisse pas remplir la base.
+   */
+  @Post()
+  @UseGuards(GroupTokenGuard)
+  create(
+    @CurrentGroup() current: GroupRow,
+    @CurrentMemberId() memberId: string | undefined,
+    @Body({ schema: groupNameInputSchema }) body: GroupNameInput,
+  ): CreatedGroupDto {
+    const creator = memberId ? this.groups.findMember(current.id, memberId) : undefined
+    const created = this.groups.createGroupFrom(body.name, creator)
+    return {
+      group: this.groups.toDto(created.group),
+      token: created.group.token,
+      memberId: created.memberId,
+    }
+  }
+
+  @Patch('current')
+  @UseGuards(GroupTokenGuard)
+  rename(
+    @CurrentGroup() group: GroupRow,
+    @Body({ schema: groupNameInputSchema }) body: GroupNameInput,
+  ): GroupDto {
+    return this.groups.toDto(this.groups.rename(group, body.name))
+  }
+
+  /** Nouveau lien secret : l'ancien cesse de fonctionner sur tous les appareils. */
+  @Post('current/token')
+  @HttpCode(200)
+  @UseGuards(GroupTokenGuard)
+  regenerateToken(@CurrentGroup() group: GroupRow): GroupTokenDto {
+    return { token: this.groups.regenerateToken(group).token }
   }
 
   /** Ouverture du lien `/g/<token>` : nom du groupe et liste des personnes pour « Qui es-tu ? ». */

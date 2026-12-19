@@ -30,6 +30,37 @@ export class GroupsService {
       .get()
   }
 
+  /**
+   * Crée un groupe depuis l'app. La personne qui le crée y est ajoutée avec
+   * le même prénom, pour qu'elle puisse l'ouvrir aussitôt.
+   */
+  createGroupFrom(name: string, creator?: MemberRow): { group: GroupRow; memberId: string | null } {
+    return this.db.transaction(() => {
+      const group = this.createGroup(name)
+      const memberId = creator ? this.addMember(group, creator.name).id : null
+      return { group, memberId }
+    })
+  }
+
+  rename(group: GroupRow, name: string): GroupRow {
+    return this.db
+      .update(groups)
+      .set({ name: name.trim() })
+      .where(eq(groups.id, group.id))
+      .returning()
+      .get()
+  }
+
+  /** Change le lien secret : l'ancien lien ne marche plus, pour personne. */
+  regenerateToken(group: GroupRow): GroupRow {
+    return this.db
+      .update(groups)
+      .set({ token: generateGroupToken() })
+      .where(eq(groups.id, group.id))
+      .returning()
+      .get()
+  }
+
   findByToken(token: string): GroupRow | undefined {
     return this.db.select().from(groups).where(eq(groups.token, token)).get()
   }

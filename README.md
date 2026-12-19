@@ -77,6 +77,13 @@ packages/
   la personne (`@CurrentMemberId()`). Toute nouvelle route de données doit
   passer par ce garde. Seules l'ouverture d'un lien et `/api/health` sont
   publiques.
+- **Plusieurs groupes** : l'appareil retient les liens des groupes ouverts. On
+  crée un groupe depuis l'app (il faut déjà être dans un groupe ; on y est
+  ajouté avec le même prénom), on le renomme, on change son lien
+  (`POST /api/groups/current/token` : l'ancien lien cesse de marcher partout).
+- **Agir sur un autre groupe** (partager ou copier une recette) demande son
+  lien secret : le front l'envoie dans le corps de la requête
+  (`targetToken`), puisqu'il le connaît déjà.
 - Se faire passer pour quelqu'un d'autre est possible et accepté : la personne
   sert à signer les recettes et aux favoris, pas à protéger quoi que ce soit.
   D'où la corbeille (`recipes.deleted_at`) et les sauvegardes.
@@ -103,8 +110,15 @@ Règles importantes :
 
 - **Partager ≠ copier.** Partager une recette avec un autre groupe ajoute une
   ligne dans `recipe_groups` : c'est la même recette, une modification se voit
-  partout (la fiche affichera un picto « liée » avec les autres groupes). Copier
-  crée une nouvelle recette indépendante, avec `copied_from_recipe_id`.
+  partout (la fiche affiche un picto « liée » avec les autres groupes). Copier
+  crée une nouvelle recette indépendante, avec `copied_from_recipe_id`, ses
+  ingrédients, étiquettes et son propre fichier photo. **Délier** une recette
+  partagée donne au groupe courant sa propre copie (ses favoris et listes de
+  courses la suivent) et le retire du partage ; si c'était le groupe d'origine,
+  le groupe suivant en devient propriétaire. Code :
+  `apps/api/src/sharing/`.
+- Une recette est visible dans un groupe quand une ligne `recipe_groups` les
+  relie : créer une recette ajoute aussi la ligne de son groupe d'origine.
 - **Saison calculée.** Une recette est de saison un mois donné si tous ses
   fruits, légumes et herbes le sont. Les produits disponibles toute l'année
   (oignon, ail, carotte…) et ceux sans saison (épicerie, viande…) ne comptent
