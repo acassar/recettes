@@ -10,7 +10,8 @@
  *  - recipe_groups    : dans quels groupes une recette apparaît (partage =
  *                       même entité ; une copie est une nouvelle recette avec
  *                       `copiedFromRecipeId`).
- *  - recipe_ingredients, recipe_tags, tags, favorites.
+ *  - recipe_ingredients, recipe_tags, tags, favorites, recipe_notes (notes de la
+ *    famille).
  *  - shopping_lists, shopping_list_recipes, shopping_list_items : les listes
  *    de courses d'un groupe, cochées à plusieurs en temps réel.
  *
@@ -167,6 +168,21 @@ export const recipeIngredients = sqliteTable(
     index('recipe_ingredients_recipe_idx').on(t.recipeId),
     index('recipe_ingredients_ingredient_idx').on(t.ingredientId),
   ],
+)
+
+/** Notes de la famille sur une recette : astuces, variantes, « testée avec… ». */
+export const recipeNotes = sqliteTable(
+  'recipe_notes',
+  {
+    id: id(),
+    recipeId: text('recipe_id')
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    memberId: text('member_id').references(() => members.id, { onDelete: 'set null' }),
+    text: text('text').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('recipe_notes_recipe_idx').on(t.recipeId)],
 )
 
 export const tags = sqliteTable(

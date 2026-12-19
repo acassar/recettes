@@ -1,0 +1,205 @@
+import { z } from 'zod'
+import type { MemberDto } from './api.js'
+import type { Diet } from './diet.js'
+import { INGREDIENT_CATEGORIES, type IngredientCategory } from './ingredients.js'
+import { DIETS } from './diet.js'
+import { COURSES, DIFFICULTIES, type Course, type Difficulty } from './recipes.js'
+import type { Month } from './season.js'
+
+/**
+ * Contrat HTTP de la création, de l'édition et de la fiche d'une recette.
+ * Les listes (accueil, recherche) ont leur propre contrat dans `search.ts`.
+ */
+
+/** Adresse publique d'une photo. Le nom du fichier est aléatoire et change à chaque envoi. */
+export function recipePhotoUrl(photoPath: string | null): string | null {
+  return photoPath ? `/api/photos/${photoPath}` : null
+}
+
+/** Taille maximale d'une photo envoyée (avant compression côté serveur). */
+export const MAX_PHOTO_BYTES = 15 * 1024 * 1024
+
+const optionalText = (max: number, label: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, `${label} : ${max} caractères au plus`)
+    .nullish()
+    .transform((v) => (v ? v : null))
+
+const minutes = z
+  .number()
+  .int('Un nombre entier de minutes')
+  .min(0, 'Le temps ne peut pas être négatif')
+  .max(7 * 24 * 60, 'Ce temps est trop long')
+  .nullish()
+  .transform((v) => v ?? null)
+
+export const recipeIngredientInputSchema = z.object({
+  ingredientId: z.string().min(1, "Choisis l'ingrédient dans la liste"),
+  quantity: z
+    .number()
+    .positive('La quantité doit être positive')
+    .max(100_000, 'Cette quantité est trop grande')
+    .nullish()
+    .transform((v) => v ?? null),
+  unit: optionalText(30, 'Unité'),
+  note: optionalText(120, 'Précision'),
+  section: optionalText(60, 'Sous-partie'),
+  optional: z.boolean().default(false),
+})
+export type RecipeIngredientInput = z.input<typeof recipeIngredientInputSchema>
+
+export const recipeInputSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, 'Le titre est obligatoire')
+    .max(120, 'Le titre est trop long (120 caractères au plus)'),
+  description: optionalText(1000, 'Description'),
+  servings: z
+    .number()
+    .int('Un nombre entier de parts')
+    .min(1, 'Au moins 1 part')
+    .max(50, '50 parts au plus'),
+  prepMinutes: minutes,
+  cookMinutes: minutes,
+  restMinutes: minutes,
+  course: z.enum(COURSES, 'Type de plat inconnu'),
+  difficulty: z
+    .enum(DIFFICULTIES, 'Difficulté inconnue')
+    .nullish()
+    .transform((v) => v ?? null),
+  steps: z
+    .array(z.string().trim().max(2000, 'Une étape est trop longue (2000 caractères au plus)'))
+    .max(60, '60 étapes au plus')
+    .default([])
+    .transform((steps) => steps.filter((s) => s.length > 0)),
+  sourceUrl: z
+    .union([z.url({ protocol: /^https?$/, error: 'Adresse web invalide' }), z.literal('')])
+    .nullish()
+    .transform((v) => v || null),
+  ingredients: z.array(recipeIngredientInputSchema).max(80, '80 ingrédients au plus').default([]),
+  tags: z
+    .array(z.string().trim().min(1).max(30, 'Une étiquette fait 30 caractères au plus'))
+    .max(15, '15 étiquettes au plus')
+    .default([])
+    .transform((tags) => dedupeCaseInsensitive(tags)),
+})
+/** Ce que le formulaire envoie (champs facultatifs omis ou `null`). */
+export type RecipeInput = z.input<typeof recipeInputSchema>
+/** Ce que l'API reçoit après validation. */
+export type RecipeData = z.output<typeof recipeInputSchema>
+
+function dedupeCaseInsensitive(values: string[]): string[] {
+  const seen = new Set<string>()
+  return values.filter((v) => {
+    const key = v.toLocaleLowerCase('fr')
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+export const recipeNoteInputSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, 'La note est vide')
+    .max(1000, 'La note est trop longue (1000 caractères au plus)'),
+})
+export type RecipeNoteInput = z.infer<typeof recipeNoteInputSchema>
+
+/** Ajout d'un ingrédient au catalogue commun, depuis le formulaire de recette. */
+export const createIngredientSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Le nom de l'ingrédient est obligatoire")
+    .max(60, 'Nom trop long (60 caractères au plus)'),
+  category: z.enum(INGREDIENT_CATEGORIES, 'Rayon inconnu'),
+  diet: z.enum(DIETS, 'Régime inconnu'),
+})
+export type CreateIngredientInput = z.infer<typeof createIngredientSchema>
+
+export type MemberRefDto = Pick<MemberDto, 'id' | 'name' | 'color'>
+
+export interface RecipeIngredientDto {
+  id: string
+  ingredientId: string
+  name: string
+  category: IngredientCategory
+  diet: Diet
+  seasonMonths: Month[] | null
+  quantity: number | null
+  unit: string | null
+  note: string | null
+  section: string | null
+  optional: boolean
+}
+
+export interface RecipeNoteDto {
+  id: string
+  text: string
+  /** `null` si la personne a été retirée du groupe. */
+  member: MemberRefDto | null
+  createdAt: string
+}
+
+export interface RecipeDto {
+  id: string
+  title: string
+  description: string | null
+  servings: number
+  prepMinutes: number | null
+  cookMinutes: number | null
+  restMinutes: number | null
+  course: Course
+  difficulty: Difficulty | null
+  steps: string[]
+  sourceUrl: string | null
+  photoUrl: string | null
+  ingredients: RecipeIngredientDto[]
+  tags: string[]
+  /** Régime calculé à partir des ingrédients. */
+  diet: Diet
+  /** Mois où la recette est de saison ; `null` : recette intemporelle. */
+  seasonMonths: Month[] | null
+  notes: RecipeNoteDto[]
+  /** Groupe où la recette a été créée. */
+  ownerGroupId: string
+  /** Groupes où la recette apparaît (plus d'un : recette « liée »). */
+  groups: { id: string; name: string }[]
+  createdBy: MemberRefDto | null
+  updatedBy: MemberRefDto | null
+  createdAt: string
+  updatedAt: string
+  /** Date de mise à la corbeille, `null` si la recette est active. */
+  deletedAt: string | null
+}
+
+/** Ligne de la corbeille. */
+export interface TrashedRecipeDto {
+  id: string
+  title: string
+  photoUrl: string | null
+  deletedAt: string
+}
+
+/** Quantité mise à l'échelle pour un autre nombre de parts, arrondie joliment. */
+export function scaleQuantity(quantity: number, fromServings: number, toServings: number): number {
+  const scaled = (quantity * toServings) / fromServings
+  if (scaled >= 100) return Math.round(scaled / 5) * 5
+  if (scaled >= 10) return Math.round(scaled)
+  return Math.round(scaled * 10) / 10
+}
+
+/** « 1,5 » plutôt que « 1.5 », et des fractions lisibles pour les petites quantités. */
+export function formatQuantity(quantity: number): string {
+  const fractions: Record<string, string> = { '0.25': '¼', '0.5': '½', '0.75': '¾' }
+  const whole = Math.floor(quantity)
+  const rest = Math.round((quantity - whole) * 100) / 100
+  const fraction = fractions[String(rest)]
+  if (fraction && whole < 10) return whole === 0 ? fraction : `${whole} ${fraction}`
+  return quantity.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
+}

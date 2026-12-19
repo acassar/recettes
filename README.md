@@ -41,6 +41,8 @@ apps/
     src/db/         schéma, ouverture de la base, migrations au démarrage
     src/groups/     groupes, membres, garde « jeton de groupe »
     src/ingredients/catalogue d'ingrédients
+    src/recipes/    création, édition, corbeille, notes de la famille
+    src/photos/     compression (sharp → WebP) et service des photos
     src/backup/     sauvegarde à chaud
     src/cli/        scripts : migrate, create-group, backup
     drizzle/        migrations SQL générées (versionnées)
@@ -75,8 +77,11 @@ packages/
 - Le front envoie `X-Group-Token` et `X-Member-Id` à chaque requête.
   `GroupTokenGuard` vérifie le jeton et expose le groupe (`@CurrentGroup()`) et
   la personne (`@CurrentMemberId()`). Toute nouvelle route de données doit
-  passer par ce garde. Seules l'ouverture d'un lien et `/api/health` sont
-  publiques.
+  passer par ce garde. Seules l'ouverture d'un lien, `/api/health` et les
+  photos sont publiques.
+- Les **photos** sont servies sur `/api/photos/<uuid>.webp` sans jeton (une
+  balise `<img>` ne peut pas en envoyer) : le nom aléatoire fait office de
+  secret, comme le lien du groupe, et change à chaque nouvel envoi.
 - Se faire passer pour quelqu'un d'autre est possible et accepté : la personne
   sert à signer les recettes et aux favoris, pas à protéger quoi que ce soit.
   D'où la corbeille (`recipes.deleted_at`) et les sauvegardes.
@@ -95,6 +100,7 @@ Détail et commentaires dans [`apps/api/src/db/schema.ts`](apps/api/src/db/schem
 | `recipe_ingredients`    | quantité, unité, précision, sous-partie, facultatif                             |
 | `tags`, `recipe_tags`   | étiquettes libres (« Batch cooking », « Sans four »…)                           |
 | `favorites`             | favoris par personne                                                            |
+| `recipe_notes`          | notes de la famille sur une recette (astuce, variante), signées                 |
 | `shopping_lists`        | listes de courses d'un groupe                                                   |
 | `shopping_list_recipes` | recettes ajoutées à une liste, avec le nombre de parts voulu                    |
 | `shopping_list_items`   | lignes de la liste : cochée, par qui, quand ; rayon pour le tri                 |
@@ -137,9 +143,10 @@ recette), plus groupes et courses. Couleurs et typo reprises dans
 
 Le socle est en place ; les prochaines étapes s'y branchent ainsi :
 
-1. **Recettes et photos** : module `recipes` dans l'API (CRUD, corbeille),
-   upload de photo compressée (WebP) dans `DATA_DIR/photos`, formulaire et
-   fiche recette côté front (`AddRecipeView`, `RecipeView`).
+1. **Recettes et photos** : module `recipes` dans l'API (création, édition,
+   corbeille, notes de la famille), photo compressée en WebP (1600 px, sans
+   métadonnées) dans `DATA_DIR/photos` ; formulaire et fiche recette côté
+   front (`AddRecipeView`, `RecipeView`).
 2. **Accueil saison, recherche, filtres** : remplacer le bloc d'attente de
    `HomeView` par les recettes de saison ; `SearchView` avec texte libre et
    filtres (vocabulaire déjà dans `@recettes/shared`).
