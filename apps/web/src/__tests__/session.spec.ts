@@ -22,6 +22,7 @@ describe('session', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toEqual({
       activeToken: 'secret',
       members: { secret: 'm2' },
+      groups: { secret: { id: 'g1', name: 'Nous deux' } },
     })
   })
 
@@ -95,5 +96,94 @@ describe('session', () => {
     const headers = new Headers(fetch.mock.calls.at(-1)?.[1]?.headers)
     expect(headers.get('x-group-token')).toBe('secret')
     expect(headers.get('x-member-id')).toBe('m1')
+  })
+
+  describe('plusieurs groupes', () => {
+    const famille = { id: 'g2', name: 'Famille', members: [{ ...group.members[0]!, id: 'f1' }] }
+
+    function twoGroups(member: Record<string, string> = { secret: 'm1', fam: 'f1' }) {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          activeToken: 'secret',
+          members: member,
+          groups: { secret: { id: 'g1', name: 'Nous deux' }, fam: { id: 'g2', name: 'Famille' } },
+        }),
+      )
+    }
+
+    it('liste les groupes de l’appareil et passe de l’un à l’autre', async () => {
+      twoGroups()
+      mockFetch((url) => ({ body: url.includes('/groups/fam') ? famille : group }))
+      const session = useSessionStore()
+      await session.restore()
+      expect(session.deviceGroups.map((g) => g.name)).toEqual(['Famille', 'Nous deux'])
+      expect(session.otherGroups).toEqual([
+        { id: 'g2', name: 'Famille', token: 'fam', memberId: 'f1' },
+      ])
+
+      expect(await session.switchGroup('fam')).toBe(true)
+      expect(session.group?.name).toBe('Famille')
+      expect(session.member?.id).toBe('f1')
+      expect(session.otherGroups.map((g) => g.token)).toEqual(['secret'])
+    })
+
+    it('demande qui on est dans un groupe où personne n’est choisi', async () => {
+      twoGroups({ secret: 'm1' })
+      mockFetch((url) => ({ body: url.includes('/groups/fam') ? famille : group }))
+      const session = useSessionStore()
+      await session.restore()
+      expect(await session.switchGroup('fam')).toBe(false)
+    })
+
+    it('retire de l’appareil un groupe dont le lien a changé', async () => {
+      twoGroups()
+      mockFetch((url) =>
+        url.includes('/groups/fam')
+          ? { status: 404, body: { message: 'inconnu' } }
+          : { body: group },
+      )
+      const session = useSessionStore()
+      await session.restore()
+      await expect(session.switchGroup('fam')).rejects.toThrow('inconnu')
+      expect(session.deviceGroups.map((g) => g.token)).toEqual(['secret'])
+      expect(session.isReady).toBe(true)
+    })
+
+    it('crée un groupe en restant dans le groupe courant', async () => {
+      const fetch = mockFetch((url, init) =>
+        init.method === 'POST'
+          ? { status: 201, body: { group: famille, token: 'fam', memberId: 'f1' } }
+          : { body: group },
+      )
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ activeToken: 'secret', members: { secret: 'm1' } }),
+      )
+      const session = useSessionStore()
+      await session.restore()
+      await session.createGroup('Famille')
+      expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/groups')
+      expect(session.group?.name).toBe('Nous deux')
+      expect(session.otherGroups).toEqual([
+        { id: 'g2', name: 'Famille', token: 'fam', memberId: 'f1' },
+      ])
+    })
+
+    it('remplace le lien du groupe courant par le nouveau', async () => {
+      twoGroups()
+      const fetch = mockFetch((url, init) =>
+        init.method === 'POST' ? { body: { token: 'neuf' } } : { body: group },
+      )
+      const session = useSessionStore()
+      await session.restore()
+      await session.regenerateLink()
+      expect(session.token).toBe('neuf')
+      expect(session.member?.id).toBe('m1')
+      expect(session.deviceGroups.map((g) => g.token).sort()).toEqual(['fam', 'neuf'])
+      await api('/ingredients')
+      const headers = new Headers(fetch.mock.calls.at(-1)?.[1]?.headers)
+      expect(headers.get('x-group-token')).toBe('neuf')
+    })
   })
 })
