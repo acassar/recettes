@@ -4,6 +4,7 @@ import {
   currentMonth,
   isInSeason,
   isRecipeInSeason,
+  lineSeasonMask,
   maskToMonths,
   monthRange,
   monthsToMask,
@@ -70,5 +71,42 @@ describe('saison d’une recette', () => {
   it('dit si la recette est de saison', () => {
     expect(isRecipeInSeason([poireau, oignon], 12)).toBe(true)
     expect(isRecipeInSeason([tomate, oignon], 12)).toBe(false)
+  })
+})
+
+describe('légumes remplaçables', () => {
+  const tomate = { seasonMask: monthsToMask(monthRange(6, 9)) }
+  const poireau = { seasonMask: monthsToMask(monthRange(9, 4)) }
+  const asperge = { seasonMask: monthsToMask(monthRange(4, 6)) }
+  const oignon = { seasonMask: YEAR_ROUND_MASK }
+
+  it('« tout légume de saison » ne restreint plus la recette', () => {
+    const recette = [{ ...tomate, replaceable: 'saison' as const }, poireau]
+    expect(recipeSeasonMask(recette)).toBe(poireau.seasonMask)
+  })
+  it('une recette dont tout est remplaçable est de saison toute l’année', () => {
+    const recette = [{ ...tomate, replaceable: 'saison' as const }, oignon]
+    expect(recipeSeasonMask(recette)).toBe(YEAR_ROUND_MASK)
+    expect(isRecipeInSeason(recette, 1)).toBe(true)
+  })
+  it('une liste de remplaçants ajoute leurs mois', () => {
+    const ligne = {
+      ...tomate,
+      replaceable: 'liste' as const,
+      substituteMasks: [poireau.seasonMask, asperge.seasonMask],
+    }
+    expect(lineSeasonMask(ligne)).toBe(YEAR_ROUND_MASK)
+    expect(maskToMonths(recipeSeasonMask([ligne, asperge]) ?? 0)).toEqual([4, 5, 6])
+  })
+  it('un remplaçant sans saison vaut toute l’année', () => {
+    const ligne = { ...tomate, replaceable: 'liste' as const, substituteMasks: [null] }
+    expect(lineSeasonMask(ligne)).toBe(YEAR_ROUND_MASK)
+  })
+  it('une liste vide ne change rien', () => {
+    const ligne = { ...tomate, replaceable: 'liste' as const, substituteMasks: [] }
+    expect(recipeSeasonMask([ligne])).toBe(tomate.seasonMask)
+  })
+  it('ignore la marque sur un produit non saisonnier', () => {
+    expect(recipeSeasonMask([{ ...oignon, replaceable: 'saison' as const }])).toBeNull()
   })
 })

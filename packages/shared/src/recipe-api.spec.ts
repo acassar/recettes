@@ -32,6 +32,8 @@ describe('recipeInputSchema', () => {
       note: null,
       section: null,
       optional: false,
+      replaceable: null,
+      substituteIds: [],
     })
   })
 

@@ -6,7 +6,7 @@ import type { INestApplication } from '@nestjs/common'
 import sharp from 'sharp'
 import request from 'supertest'
 import type { App } from 'supertest/types.js'
-import type { IngredientDto, RecipeDto, RecipeInput } from '@recettes/shared'
+import type { IngredientDto, RecipeDto, RecipeIngredientInput, RecipeInput } from '@recettes/shared'
 import { AppModule } from '../src/app.module.js'
 import { setupApp } from '../src/app.setup.js'
 import { CONFIG, DB } from '../src/db/database.module.js'
@@ -127,6 +127,60 @@ describe('Recettes (e2e)', () => {
     expect(updated.body.ingredients).toHaveLength(1)
     // « réconfort » réutilise l'étiquette existante « Réconfort ».
     expect(updated.body.tags).toEqual(['Batch cooking', 'Réconfort', 'Été'])
+  })
+
+  it('rend un légume remplaçable pour garder la recette de saison', async () => {
+    const tarte = (tomate: RecipeIngredientInput): RecipeInput => ({
+      title: 'Tarte à la tomate',
+      servings: 4,
+      course: 'plat',
+      ingredients: [tomate, { ingredientId: ingredientId('Oignon') }],
+    })
+    const tomate = { ingredientId: ingredientId('Tomate') }
+
+    const fixe = await create(tarte(tomate))
+    expect(fixe.seasonMonths).not.toContain(1)
+    expect(fixe.ingredients[0]).toMatchObject({ replaceable: null, substitutes: [] })
+
+    const libre = await create(tarte({ ...tomate, replaceable: 'saison' }))
+    expect(libre.seasonMonths).toHaveLength(12)
+
+    const liste = await create(
+      tarte({
+        ...tomate,
+        replaceable: 'liste',
+        substituteIds: [ingredientId('Potimarron'), tomate.ingredientId],
+      }),
+    )
+    expect(liste.ingredients[0]).toMatchObject({
+      replaceable: 'liste',
+      substitutes: [{ ingredientId: ingredientId('Potimarron'), name: 'Potimarron' }],
+    })
+    expect(liste.seasonMonths).toContain(1)
+    expect(liste.seasonMonths).toContain(7)
+
+    // Une liste vide ne remplace rien.
+    const vide = await create(tarte({ ...tomate, replaceable: 'liste', substituteIds: [] }))
+    expect(vide.ingredients[0]!.replaceable).toBeNull()
+
+    // Sans effet sur un produit disponible toute l'année ou sans saison.
+    const oignon = await create({
+      ...tarte(tomate),
+      ingredients: [{ ingredientId: ingredientId('Oignon'), replaceable: 'saison' }],
+    })
+    expect(oignon.ingredients[0]!.replaceable).toBeNull()
+
+    await request(server)
+      .post('/api/recipes')
+      .set(headers)
+      .send(tarte({ ...tomate, replaceable: 'liste', substituteIds: ['inconnu'] }))
+      .expect(400)
+
+    const summaries: { id: string; seasonMonths: number[] | null }[] = (
+      await request(server).get('/api/search/recipes').set(headers).expect(200)
+    ).body
+    expect(summaries.find((r) => r.id === liste.id)?.seasonMonths).toEqual(liste.seasonMonths)
+    expect(summaries.find((r) => r.id === libre.id)?.seasonMonths).toHaveLength(12)
   })
 
   it('met à la corbeille puis restaure', async () => {

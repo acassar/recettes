@@ -60,7 +60,9 @@ export function sampleRecipes(): RecipeSummaryDto[] {
       id: 'gratin',
       title: 'Gratin de poireaux',
       seasonMonths: WINTER,
-      ingredients: [{ id: 'poireau', name: 'Poireau', optional: false }],
+      ingredients: [
+        { id: 'poireau', name: 'Poireau', optional: false, replaceable: null, substituteIds: [] },
+      ],
       createdByMemberId: 'm2',
       favoritedBy: ['m1'],
     }),
@@ -71,8 +73,8 @@ export function sampleRecipes(): RecipeSummaryDto[] {
       totalMinutes: 210,
       seasonMonths: WINTER,
       ingredients: [
-        { id: 'poireau', name: 'Poireau', optional: false },
-        { id: 'navet', name: 'Navet', optional: false },
+        { id: 'poireau', name: 'Poireau', optional: false, replaceable: null, substituteIds: [] },
+        { id: 'navet', name: 'Navet', optional: false, replaceable: null, substituteIds: [] },
       ],
     }),
     summary({
@@ -80,7 +82,9 @@ export function sampleRecipes(): RecipeSummaryDto[] {
       title: 'Tarte aux fraises',
       course: 'dessert',
       seasonMonths: [5, 6, 7],
-      ingredients: [{ id: 'fraise', name: 'Fraise', optional: false }],
+      ingredients: [
+        { id: 'fraise', name: 'Fraise', optional: false, replaceable: null, substituteIds: [] },
+      ],
     }),
     summary({ id: 'pates', title: 'Pâtes au beurre', totalMinutes: 15, tags: ['Sans four'] }),
   ]

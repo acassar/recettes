@@ -13,6 +13,7 @@ import {
   type Course,
   type Difficulty,
   type IngredientDto,
+  type ReplaceableMode,
   type RecipeDto,
   type RecipeInput,
 } from '@recettes/shared'
@@ -34,6 +35,8 @@ interface IngredientRow {
   note: string
   section: string | null
   optional: boolean
+  replaceable: ReplaceableMode | null
+  substitutes: IngredientDto[]
 }
 
 let nextKey = 0
@@ -46,6 +49,8 @@ const emptyRow = (): IngredientRow => ({
   note: '',
   section: null,
   optional: false,
+  replaceable: null,
+  substitutes: [],
 })
 
 const catalog = ref<IngredientDto[]>([])
@@ -170,6 +175,17 @@ function fill(r: RecipeDto) {
         note: i.note ?? '',
         section: i.section,
         optional: i.optional,
+        replaceable: i.replaceable,
+        substitutes: i.substitutes.map(
+          (s) =>
+            catalog.value.find((c) => c.id === s.ingredientId) ?? {
+              id: s.ingredientId,
+              name: s.name,
+              category: i.category,
+              diet: i.diet,
+              seasonMonths: s.seasonMonths,
+            },
+        ),
       }))
     : [emptyRow()]
   steps.value = (r.steps.length ? r.steps : ['']).map((text) => ({ key: nextKey++, text }))
@@ -265,6 +281,8 @@ function buildInput(): RecipeInput | string {
       note: r.note,
       section: r.section,
       optional: r.optional,
+      replaceable: r.replaceable,
+      substituteIds: r.substitutes.map((s) => s.id),
     })),
     tags: tags.value,
   }
