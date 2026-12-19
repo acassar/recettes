@@ -69,10 +69,17 @@ function allowedTypos(length: number): number {
 }
 
 /**
+ * Noms du catalogue (clé exacte) dont le singulier désigne autre chose :
+ * « Pâtes » (spaghettis…) ≠ « pâte » (brisée, à pizza…). Ils ne sont
+ * rapprochés que s'ils sont écrits au pluriel, sinon seulement proposés.
+ */
+const PLURAL_WITH_OWN_MEANING = new Set(['pates'])
+
+/**
  * Le même ingrédient écrit autrement, retenu sans demander : accents,
- * ligature, casse, ponctuation, petits mots, ou pluriel de ce qui est au
- * singulier dans le catalogue (« oeufs » → « Œuf »). Le contraire (« Pâte »
- * pour « Pâtes ») n'est qu'une proposition, voir `suggestIngredient`.
+ * ligature, casse, ponctuation, petits mots, singulier ou pluriel
+ * (« oeufs » → « Œuf », « amande » → « Amandes »), sauf pour les noms de
+ * `PLURAL_WITH_OWN_MEANING`, qui ne sont que proposés (`suggestIngredient`).
  */
 export function findSameIngredient<T extends { name: string }>(
   name: string,
@@ -80,10 +87,12 @@ export function findSameIngredient<T extends { name: string }>(
 ): T | undefined {
   const exact = exactKey(name)
   if (!exact) return undefined
-  const singularized = ingredientKey(name)
+  const key = ingredientKey(name)
   return (
     catalog.find((i) => exactKey(i.name) === exact) ??
-    catalog.find((i) => exactKey(i.name) === singularized)
+    catalog.find(
+      (i) => !PLURAL_WITH_OWN_MEANING.has(exactKey(i.name)) && ingredientKey(i.name) === key,
+    )
   )
 }
 

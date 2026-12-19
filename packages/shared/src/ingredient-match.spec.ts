@@ -29,6 +29,11 @@ describe('reconnaissance des ingrédients', () => {
     // Singulier tapé, pluriel au catalogue : pas d'office (pâte brisée ≠ pâtes).
     expect(findSameIngredient('Pâte', INGREDIENT_CATALOG)).toBeUndefined()
     expect(findSameIngredient('pates', INGREDIENT_CATALOG)?.name).toBe('Pâtes')
+    // Pluriel au catalogue, singulier tapé (et l'inverse) : reconnu.
+    expect(findSameIngredient('Amande', INGREDIENT_CATALOG)?.name).toBe('Amandes')
+    expect(findSameIngredient('pois chiche', INGREDIENT_CATALOG)?.name).toBe('Pois chiches')
+    expect(findSameIngredient('Lentille corail', INGREDIENT_CATALOG)?.name).toBe('Lentilles corail')
+    expect(findSameIngredient('petits pois', INGREDIENT_CATALOG)?.name).toBe('Petit pois')
     expect(findSameIngredient('  ', INGREDIENT_CATALOG)).toBeUndefined()
   })
 
