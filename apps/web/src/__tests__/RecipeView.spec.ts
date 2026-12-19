@@ -106,4 +106,10 @@ describe('Fiche recette', () => {
     expect(wrapper.text()).toContain('Cette recette est dans la corbeille.')
     expect(wrapper.find('.recipe__edit').exists()).toBe(false)
   })
+
+  it('n’affiche pas de saison vide quand les produits n’ont aucun mois en commun', async () => {
+    mockGroupFetch(() => ({ body: recipe({ seasonMonths: [] }) }))
+    const { wrapper } = await mountView()
+    expect(wrapper.text()).not.toContain('De saison')
+  })
 })

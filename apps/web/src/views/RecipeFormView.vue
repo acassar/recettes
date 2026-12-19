@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
   COURSES,
@@ -84,25 +84,60 @@ const allTags = computed(() => [
   ...tags.value.filter((t) => !(SUGGESTED_TAGS as readonly string[]).includes(t)),
 ])
 
-onMounted(async () => {
-  try {
-    const [ingredients, recipe] = await Promise.all([
-      api<IngredientDto[]>('/ingredients'),
-      props.id ? api<RecipeDto>(`/recipes/${encodeURIComponent(props.id)}`) : null,
-    ])
-    catalog.value = ingredients
-    if (recipe) fill(recipe)
-  } catch (e) {
-    loadError.value =
-      e instanceof ApiError && e.status === 404
-        ? "Cette recette n'existe pas, ou elle n'est pas dans ton groupe."
-        : e instanceof Error
-          ? e.message
-          : 'Une erreur est survenue.'
-  } finally {
-    loading.value = false
-  }
-})
+/**
+ * « Ajouter » depuis une modification réutilise le même composant : on repart
+ * d'un formulaire vide (ou de l'autre recette) à chaque changement d'`id`.
+ */
+watch(
+  () => props.id,
+  async (id) => {
+    reset()
+    error.value = null
+    loading.value = true
+    try {
+      const [ingredients, recipe] = await Promise.all([
+        api<IngredientDto[]>('/ingredients'),
+        id ? api<RecipeDto>(`/recipes/${encodeURIComponent(id)}`) : null,
+      ])
+      if (id !== props.id) return
+      catalog.value = ingredients
+      if (recipe) fill(recipe)
+    } catch (e) {
+      if (id !== props.id) return
+      loadError.value =
+        e instanceof ApiError && e.status === 404
+          ? "Cette recette n'existe pas, ou elle n'est pas dans ton groupe."
+          : e instanceof Error
+            ? e.message
+            : 'Une erreur est survenue.'
+    } finally {
+      if (id === props.id) loading.value = false
+    }
+  },
+  { immediate: true },
+)
+
+function reset() {
+  loadError.value = null
+  title.value = ''
+  description.value = ''
+  course.value = 'plat'
+  servings.value = 4
+  prep.value = ''
+  cook.value = ''
+  rest.value = ''
+  difficulty.value = null
+  rows.value = [emptyRow()]
+  steps.value = [{ key: nextKey++, text: '' }]
+  tags.value = []
+  customTag.value = ''
+  sourceUrl.value = ''
+  currentPhotoUrl.value = null
+  if (newPhotoPreview.value) URL.revokeObjectURL(newPhotoPreview.value)
+  newPhoto.value = null
+  newPhotoPreview.value = null
+  removePhoto.value = false
+}
 
 onBeforeUnmount(() => {
   if (newPhotoPreview.value) URL.revokeObjectURL(newPhotoPreview.value)
@@ -203,6 +238,13 @@ function buildInput(): RecipeInput | string {
   if (unknown) {
     return `Choisis « ${unknown.search.trim()} » dans la liste, ou ajoute-le au catalogue.`
   }
+  const times = [
+    ['préparation', prep.value],
+    ['cuisson', cook.value],
+    ['repos', rest.value],
+  ] as const
+  const badTime = times.find(([, v]) => v.trim() && toNumber(v) === null)
+  if (badTime) return `Le temps de ${badTime[0]} doit être un nombre de minutes.`
   const badQty = filled.find((r) => r.quantity.trim() && toNumber(r.quantity) === null)
   if (badQty) return `La quantité de « ${badQty.search} » n'est pas un nombre.`
   return {
@@ -265,8 +307,8 @@ async function save() {
     const message = e instanceof Error ? e.message : 'Une erreur est survenue.'
     if (saved) {
       // La recette est enregistrée : on passe en modification pour réessayer la photo.
-      error.value = `Recette enregistrée, mais la photo n'est pas passée : ${message}`
       if (!isEdit.value) await router.replace({ name: 'edit', params: { id: saved.id } })
+      error.value = `Recette enregistrée, mais la photo n'est pas passée : ${message}`
     } else {
       error.value = message
     }

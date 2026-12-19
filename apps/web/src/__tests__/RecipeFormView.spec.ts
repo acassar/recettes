@@ -116,4 +116,29 @@ describe('Formulaire de recette', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/recettes/r1'))
     wrapper.unmount()
   })
+
+  it('signale un temps qui n’est pas un nombre', async () => {
+    mockGroupFetch(() => ({ body: catalog }))
+    const { wrapper } = await mountView()
+    await wrapper.get('input[placeholder="Velouté de potimarron"]').setValue('Soupe')
+    await wrapper.get('input[placeholder="15"]').setValue('1h')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'Le temps de préparation doit être un nombre de minutes.',
+    )
+    wrapper.unmount()
+  })
+
+  it('repart d’un formulaire vide quand on passe de la modification à l’ajout', async () => {
+    mockGroupFetch((url) => (url === '/api/ingredients' ? { body: catalog } : { body: recipe() }))
+    const { wrapper } = await mountView('r1')
+    const titleInput = () =>
+      wrapper.get('input[placeholder="Velouté de potimarron"]').element as HTMLInputElement
+    expect(titleInput().value).toBe('Velouté de potimarron')
+    await wrapper.setProps({ id: undefined })
+    await flushPromises()
+    expect(wrapper.find('h1').text()).toBe('Nouvelle recette')
+    expect(titleInput().value).toBe('')
+    wrapper.unmount()
+  })
 })

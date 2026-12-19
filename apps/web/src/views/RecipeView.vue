@@ -44,9 +44,13 @@ watch(
     recipe.value = null
     loadError.value = null
     try {
-      recipe.value = await api<RecipeDto>(`/recipes/${encodeURIComponent(id)}`)
-      servings.value = recipe.value.servings
+      const loaded = await api<RecipeDto>(`/recipes/${encodeURIComponent(id)}`)
+      // Une réponse arrivée après un changement de recette (« Délier ») est ignorée.
+      if (id !== props.id) return
+      recipe.value = loaded
+      servings.value = loaded.servings
     } catch (error) {
+      if (id !== props.id) return
       loadError.value =
         error instanceof ApiError && error.status === 404
           ? "Cette recette n'existe pas, ou elle n'est pas dans ton groupe."
@@ -212,7 +216,7 @@ function back() {
         />
         <p v-if="recipe.description" class="recipe__description">{{ recipe.description }}</p>
         <ul class="recipe__chips">
-          <li v-if="recipe.seasonMonths" class="recipe__chip recipe__chip--season">
+          <li v-if="recipe.seasonMonths?.length" class="recipe__chip recipe__chip--season">
             De saison · {{ seasonRanges(recipe.seasonMonths) }}
           </li>
           <li v-for="chip in chips" :key="chip" class="recipe__chip">{{ chip }}</li>

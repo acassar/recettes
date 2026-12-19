@@ -7,6 +7,7 @@ import AppIcon from '@/components/AppIcon.vue'
 
 const items = ref<TrashedRecipeDto[] | null>(null)
 const error = ref<string | null>(null)
+const restoreError = ref<string | null>(null)
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' })
 
@@ -19,12 +20,12 @@ onMounted(async () => {
 })
 
 async function restore(item: TrashedRecipeDto) {
-  error.value = null
+  restoreError.value = null
   try {
     await api(`/recipes/${item.id}/restore`, { method: 'POST' })
     items.value = items.value?.filter((i) => i.id !== item.id) ?? null
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
+    restoreError.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
   }
 }
 </script>
@@ -35,6 +36,7 @@ async function restore(item: TrashedRecipeDto) {
     <p class="muted">
       Les recettes supprimées restent ici : tu peux les remettre en place à tout moment.
     </p>
+    <p v-if="restoreError" class="error" role="alert">{{ restoreError }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="!items" class="muted" role="status">Chargement…</p>
     <div v-else-if="!items.length" class="card trash__empty">

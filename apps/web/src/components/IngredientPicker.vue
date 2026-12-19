@@ -68,6 +68,7 @@ function pick(ingredient: IngredientDto) {
 
 /** En quittant le champ, un nom exact du catalogue est retenu sans clic. */
 function onBlur() {
+  open.value = false
   if (!selected.value && exact.value) pick(exact.value)
 }
 
