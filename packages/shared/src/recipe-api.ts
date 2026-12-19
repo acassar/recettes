@@ -31,30 +31,49 @@ const minutes = z
   .nullish()
   .transform((v) => v ?? null)
 
-export const recipeIngredientInputSchema = z.object({
-  ingredientId: z.string().min(1, "Choisis l'ingrédient dans la liste"),
-  quantity: z
-    .number()
-    .positive('La quantité doit être positive')
-    .max(100_000, 'Cette quantité est trop grande')
-    .nullish()
-    .transform((v) => v ?? null),
-  unit: optionalText(30, 'Unité'),
-  note: optionalText(120, 'Précision'),
-  section: optionalText(60, 'Sous-partie'),
-  optional: z.boolean().default(false),
-  /** Remplaçable hors saison (fruits, légumes, herbes) : voir `ReplaceableMode`. */
-  replaceable: z
-    .enum(REPLACEABLE_MODES, 'Remplacement inconnu')
-    .nullish()
-    .transform((v) => v ?? null),
-  /** Remplaçants choisis (mode `liste`), dans l'ordre voulu. */
-  substituteIds: z
-    .array(z.string().min(1))
-    .max(12, '12 remplaçants au plus')
-    .default([])
-    .transform((ids) => [...new Set(ids)]),
-})
+/**
+ * Une ligne d'ingrédient : soit un ingrédient du catalogue (`ingredientId`),
+ * soit un nom libre hors catalogue (`name`), sans rayon ni saison, et de
+ * régime inconnu.
+ */
+export const recipeIngredientInputSchema = z
+  .object({
+    ingredientId: z
+      .string()
+      .min(1)
+      .nullish()
+      .transform((v) => v ?? null),
+    name: optionalText(60, "Nom de l'ingrédient"),
+    quantity: z
+      .number()
+      .positive('La quantité doit être positive')
+      .max(100_000, 'Cette quantité est trop grande')
+      .nullish()
+      .transform((v) => v ?? null),
+    unit: optionalText(30, 'Unité'),
+    note: optionalText(120, 'Précision'),
+    section: optionalText(60, 'Sous-partie'),
+    optional: z.boolean().default(false),
+    /** Remplaçable hors saison (fruits, légumes, herbes) : voir `ReplaceableMode`. */
+    replaceable: z
+      .enum(REPLACEABLE_MODES, 'Remplacement inconnu')
+      .nullish()
+      .transform((v) => v ?? null),
+    /** Remplaçants choisis (mode `liste`), dans l'ordre voulu. */
+    substituteIds: z
+      .array(z.string().min(1))
+      .max(12, '12 remplaçants au plus')
+      .default([])
+      .transform((ids) => [...new Set(ids)]),
+  })
+  .refine((i) => i.ingredientId !== null || i.name !== null, {
+    message: "Indique le nom de l'ingrédient",
+    path: ['name'],
+  })
+  // Hors catalogue : pas de nom en double, ni de remplacement (sans saison connue).
+  .transform((i) =>
+    i.ingredientId === null ? { ...i, replaceable: null, substituteIds: [] } : { ...i, name: null },
+  )
 export type RecipeIngredientInput = z.input<typeof recipeIngredientInputSchema>
 
 export const recipeInputSchema = z.object({
@@ -133,10 +152,13 @@ export type MemberRefDto = Pick<MemberDto, 'id' | 'name' | 'color'>
 
 export interface RecipeIngredientDto {
   id: string
-  ingredientId: string
+  /** `null` : ingrédient hors catalogue, saisi librement. */
+  ingredientId: string | null
   name: string
-  category: IngredientCategory
-  diet: Diet
+  /** `null` hors catalogue (pas de rayon). */
+  category: IngredientCategory | null
+  /** `null` hors catalogue (ne compte pas pour le régime). */
+  diet: Diet | null
   seasonMonths: Month[] | null
   quantity: number | null
   unit: string | null

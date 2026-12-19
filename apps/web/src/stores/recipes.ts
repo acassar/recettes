@@ -52,7 +52,7 @@ export const useRecipesStore = defineStore('recipes', () => {
   /** Tous les ingrédients présents dans les recettes du groupe, par ordre alphabétique. */
   const usedIngredients = computed(() => {
     const byId = new Map<string, string>()
-    for (const r of summaries.value) for (const i of r.ingredients) byId.set(i.id, i.name)
+    for (const r of summaries.value) for (const i of r.ingredients) if (i.id) byId.set(i.id, i.name)
     return [...byId]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'fr'))

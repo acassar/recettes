@@ -111,6 +111,54 @@ describe('Recettes (e2e)', () => {
       .expect(400)
   })
 
+  it('accepte un ingrédient hors catalogue : sans rayon ni saison, régime par prudence', async () => {
+    const recipe = await create({
+      ...velouté(),
+      ingredients: [
+        { ingredientId: ingredientId('Potimarron'), quantity: 1, unit: 'kg' },
+        // Hors catalogue : régime inconnu, la recette n'est plus végétarienne.
+        { name: 'Pancetta maison', quantity: 2, unit: 'tranches' },
+        { name: 'Pancetta maison', quantity: 1, unit: 'tranches' },
+      ],
+    })
+    expect(recipe.ingredients[1]).toMatchObject({
+      ingredientId: null,
+      name: 'Pancetta maison',
+      category: null,
+      diet: null,
+      seasonMonths: null,
+    })
+    expect(recipe.diet).toBe('viande')
+    // La saison reste celle du potimarron.
+    expect(recipe.seasonMonths).toEqual(catalog.find((i) => i.name === 'Potimarron')!.seasonMonths)
+
+    const summaries = await request(server).get('/api/search/recipes').set(headers).expect(200)
+    expect(summaries.body[0]).toMatchObject({
+      diet: 'viande',
+      ingredients: [
+        { name: 'Potimarron', optional: false },
+        { id: null, name: 'Pancetta maison', optional: false },
+        { id: null, name: 'Pancetta maison', optional: false },
+      ],
+    })
+
+    const list = await request(server)
+      .post('/api/shopping-list/recipes')
+      .set(headers)
+      .send({ recipeId: recipe.id })
+      .expect(200)
+    // Les deux lignes du même nom se regroupent, rangées dans « Autres ».
+    const free = list.body.items.filter((i: { label: string }) => i.label === 'Pancetta maison')
+    expect(free).toHaveLength(1)
+    expect(free[0]).toMatchObject({ ingredientId: null, category: 'autre', quantity: 3 })
+
+    await request(server)
+      .post('/api/recipes')
+      .set(headers)
+      .send({ ...velouté(), ingredients: [{ name: '  ' }] })
+      .expect(400)
+  })
+
   it('remplace ingrédients et étiquettes à la modification', async () => {
     const recipe = await create()
     const updated = await request(server)
@@ -257,6 +305,12 @@ describe('Recettes (e2e)', () => {
       .set(headers)
       .send({ name: 'tahini', category: 'epicerie', diet: 'vegan' })
     expect(again.body.id).toBe(created.body.id)
+    // Même écrit autrement (pluriel, ligature) : on retrouve l'ingrédient existant.
+    const oeufs = await request(server)
+      .post('/api/ingredients')
+      .set(headers)
+      .send({ name: 'oeufs', category: 'cremerie', diet: 'vegetarien' })
+    expect(oeufs.body.name).toBe('Œuf')
     // Insensible à la casse des lettres accentuées aussi.
     const échalote = await request(server)
       .post('/api/ingredients')

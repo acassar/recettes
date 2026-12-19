@@ -136,6 +136,11 @@ textarea {
   font-size: 16px;
 }
 
+.field[aria-invalid='true'] {
+  border-color: var(--c-danger);
+  box-shadow: 0 0 0 1px var(--c-danger);
+}
+
 .card {
   background: var(--c-surface);
   border: 1px solid var(--c-border);

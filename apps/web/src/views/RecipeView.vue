@@ -134,6 +134,8 @@ watch(recipe, async (r) => {
  */
 function replacement(item: RecipeIngredientDto): { swap: boolean; text: string } | null {
   if (!item.replaceable || !isSeasonalProduce(item)) return null
+  // Hors catalogue : jamais remplaçable (le schéma l'interdit), garde pour le typage.
+  if (item.ingredientId === null || item.category === null) return null
   const swap = needsSwap(item)
   if (item.replaceable === 'liste') {
     const all = item.substitutes.map((s) => lower(s.name))

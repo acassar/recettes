@@ -27,6 +27,7 @@ describe('recipeInputSchema', () => {
     })
     expect(parsed.ingredients[0]).toEqual({
       ingredientId: 'abc',
+      name: null,
       quantity: 1,
       unit: 'kg',
       note: null,
@@ -34,6 +35,28 @@ describe('recipeInputSchema', () => {
       optional: false,
       replaceable: null,
       substituteIds: [],
+    })
+  })
+
+  it('accepte un ingrédient hors catalogue, mais pas une ligne sans nom', () => {
+    const base = { title: 'Houmous', servings: 4, course: 'entree' }
+    const parsed = recipeInputSchema.parse({
+      ...base,
+      ingredients: [
+        { name: ' Tahini ', replaceable: 'liste', substituteIds: ['x'] },
+        { ingredientId: 'abc', name: 'ignoré' },
+      ],
+    })
+    // Hors catalogue, pas de saison connue : rien à remplacer.
+    expect(parsed.ingredients[0]).toMatchObject({ replaceable: null, substituteIds: [] })
+    expect(parsed.ingredients.map((i) => [i.ingredientId, i.name])).toEqual([
+      [null, 'Tahini'],
+      ['abc', null],
+    ])
+    const result = recipeInputSchema.safeParse({ ...base, ingredients: [{ name: '  ' }] })
+    expect(result.error?.issues[0]).toMatchObject({
+      message: "Indique le nom de l'ingrédient",
+      path: ['ingredients', 0, 'name'],
     })
   })
 

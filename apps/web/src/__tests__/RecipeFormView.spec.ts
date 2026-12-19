@@ -74,23 +74,124 @@ describe('Formulaire de recette', () => {
     wrapper.unmount()
   })
 
-  it('refuse un ingrédient qui n’est pas dans le catalogue', async () => {
-    const fetch = mockGroupFetch(() => ({ body: catalog }))
-    const { wrapper } = await mountView()
-    await wrapper.get('input[placeholder="Velouté de potimarron"]').setValue('Soupe')
+  it('explique les conséquences d’un ingrédient hors catalogue avant de l’enregistrer', async () => {
+    let sent: { ingredients: unknown[] } | undefined
+    const fetch = mockGroupFetch((url, init) => {
+      if (url === '/api/ingredients') return { body: catalog }
+      if (init.method === 'POST') {
+        sent = JSON.parse(String(init.body))
+        return { status: 201, body: recipe({ id: 'new' }) }
+      }
+      return { body: recipe({ id: 'new' }) }
+    })
+    const { wrapper, router } = await mountView()
+    await wrapper.get('input[placeholder="Velouté de potimarron"]').setValue('Houmous')
     await wrapper.get('[aria-label="Ingrédient 1"]').setValue('Tahini')
+    expect(wrapper.text()).toContain('Hors catalogue')
     expect(wrapper.text()).toContain('Ajouter « Tahini » au catalogue')
+
     await wrapper.get('form').trigger('submit')
-    expect(wrapper.get('[role="alert"]').text()).toContain('Choisis « Tahini » dans la liste')
-    expect(fetch).toHaveBeenCalledTimes(1)
+    await flushPromises()
+    const panel = wrapper.get('[role="alertdialog"]')
+    expect(panel.text()).toContain('« Tahini »')
+    expect(panel.text()).toContain('pas rangé par rayon dans la liste de courses')
+    expect(panel.text()).toContain('pas pour la saison')
+    expect(panel.text()).toContain('ne sortira plus dans les recettes végétariennes')
+    expect(document.activeElement).toBe(panel.element)
+    expect(fetch).toHaveBeenCalledTimes(1) // le catalogue seulement : rien n'est envoyé
+
+    await panel
+      .findAll('button')
+      .find((b) => b.text() === 'Enregistrer quand même')!
+      .trigger('click')
+    await flushPromises()
+    expect(sent?.ingredients).toEqual([
+      expect.objectContaining({ ingredientId: null, name: 'Tahini' }),
+    ])
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/recettes/new'))
     wrapper.unmount()
   })
 
-  it('demande un titre', async () => {
+  it('ramène sur la ligne pour ajouter l’ingrédient au catalogue', async () => {
     mockGroupFetch(() => ({ body: catalog }))
     const { wrapper } = await mountView()
+    await wrapper.get('input[placeholder="Velouté de potimarron"]').setValue('Houmous')
+    const input = wrapper.get('[aria-label="Ingrédient 1"]')
+    await input.setValue('Tahini')
     await wrapper.get('form').trigger('submit')
-    expect(wrapper.get('[role="alert"]').text()).toBe('Le titre est obligatoire')
+    await flushPromises()
+    await wrapper
+      .findAll('[role="alertdialog"] button')
+      .find((b) => b.text() === 'Ajouter au catalogue')!
+      .trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(input.element)
+    expect(wrapper.find('.picker__create').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('reconnaît un ingrédient écrit autrement et propose la bonne orthographe', async () => {
+    let sent: { ingredients: unknown[] } | undefined
+    mockGroupFetch((url, init) => {
+      if (url === '/api/ingredients') return { body: catalog }
+      if (init.method === 'POST') {
+        sent = JSON.parse(String(init.body))
+        return { status: 201, body: recipe({ id: 'new' }) }
+      }
+      return { body: recipe({ id: 'new' }) }
+    })
+    const { wrapper } = await mountView()
+    await wrapper.get('input[placeholder="Velouté de potimarron"]').setValue('Omelette')
+    // Faute de frappe : une proposition d'un clic.
+    await wrapper.get('[aria-label="Ingrédient 1"]').setValue('Potimaron')
+    const fix = wrapper.findAll('.picker__link').find((b) => b.text().startsWith('Tu voulais dire'))
+    expect(fix?.text()).toBe('Tu voulais dire « Potimarron » ?')
+    await fix!.trigger('click')
+    // « Oeufs » sans choisir dans la liste : c'est l'« Œuf » du catalogue.
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Ajouter un ingrédient')!
+      .trigger('click')
+    await wrapper.get('[aria-label="Ingrédient 2"]').setValue('Oeufs')
+    expect(wrapper.text()).not.toContain('Hors catalogue')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(sent?.ingredients).toEqual([
+      expect.objectContaining({ ingredientId: 'i1', name: null }),
+      expect.objectContaining({ ingredientId: 'i4', name: null }),
+    ])
+    wrapper.unmount()
+  })
+
+  it('amène sur le champ en erreur', async () => {
+    mockGroupFetch(() => ({ body: catalog }))
+    const { wrapper } = await mountView()
+    const scrolled = vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scrolled
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const title = wrapper.get('input[placeholder="Velouté de potimarron"]')
+    expect(document.activeElement).toBe(title.element)
+    expect(title.attributes('aria-invalid')).toBe('true')
+    const described = title.attributes('aria-describedby')!
+    expect(document.getElementById(described)?.textContent?.trim()).toBe('Le titre est obligatoire')
+    expect(scrolled).toHaveBeenCalled()
+
+    // Quantité illisible : focus sur la quantité de la bonne ligne.
+    await title.setValue('Soupe')
+    await wrapper.get('[aria-label="Ingrédient 1"]').setValue('Oignon')
+    const qty = wrapper.get('[aria-label="Quantité de l\'ingrédient 1"]')
+    await qty.setValue('beaucoup')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(document.activeElement).toBe(qty.element)
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      "La quantité de « Oignon » n'est pas un nombre.",
+    )
+    Element.prototype.scrollIntoView = original
     wrapper.unmount()
   })
 

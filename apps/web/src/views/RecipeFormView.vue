@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
   COURSES,
@@ -9,6 +9,7 @@ import {
   MAX_PHOTO_BYTES,
   SUGGESTED_TAGS,
   UNITS,
+  findSameIngredient,
   recipeInputSchema,
   type Course,
   type Difficulty,
@@ -82,6 +83,28 @@ const photoInput = ref<HTMLInputElement | null>(null)
 const saving = ref(false)
 const error = ref<string | null>(null)
 
+/**
+ * Erreur rattachée à un champ : affichée sous le champ, qui reçoit le focus
+ * et défile à l'écran, pour que l'enregistrement ne semble pas « ne rien faire ».
+ */
+const fieldError = ref<{ field: string; message: string } | null>(null)
+const uid = useId()
+const fieldId = (field: string) => `${uid}-${field}`
+const errorIdFor = (field: string) =>
+  fieldError.value?.field === field ? `${fieldId(field)}-error` : undefined
+const errorFor = (field: string) =>
+  fieldError.value?.field === field ? fieldError.value.message : null
+
+/**
+ * Ingrédients hors catalogue que la personne a acceptés tels quels (noms au
+ * moment de la confirmation) ; `null` tant qu'on n'a rien demandé.
+ */
+const unlistedPending = ref<string[] | null>(null)
+const unlistedAccepted = ref<string[]>([])
+const unlistedPanel = ref<HTMLElement | null>(null)
+const errorBox = ref<HTMLElement | null>(null)
+const pickers = ref<Record<number, InstanceType<typeof IngredientPicker> | null>>({})
+
 const isEdit = computed(() => props.id !== undefined)
 const photoShown = computed(
   () => newPhotoPreview.value ?? (removePhoto.value ? null : currentPhotoUrl.value),
@@ -99,7 +122,7 @@ watch(
   () => props.id,
   async (id) => {
     reset()
-    error.value = null
+    clearErrors()
     loading.value = true
     try {
       const [ingredients, recipe] = await Promise.all([
@@ -144,6 +167,7 @@ function reset() {
   newPhoto.value = null
   newPhotoPreview.value = null
   removePhoto.value = false
+  unlistedAccepted.value = []
 }
 
 onBeforeUnmount(() => {
@@ -164,13 +188,7 @@ function fill(r: RecipeDto) {
   rows.value = r.ingredients.length
     ? r.ingredients.map((i) => ({
         key: nextKey++,
-        ingredient: catalog.value.find((c) => c.id === i.ingredientId) ?? {
-          id: i.ingredientId,
-          name: i.name,
-          category: i.category,
-          diet: i.diet,
-          seasonMonths: i.seasonMonths,
-        },
+        ingredient: catalogIngredient(i),
         search: i.name,
         quantity: i.quantity === null ? '' : String(i.quantity).replace('.', ','),
         unit: i.unit ?? '',
@@ -184,7 +202,7 @@ function fill(r: RecipeDto) {
               id: s.ingredientId,
               name: s.name,
               category: s.category,
-              diet: i.diet,
+              diet: i.diet ?? 'vegan',
               seasonMonths: s.seasonMonths,
             },
         ),
@@ -193,7 +211,23 @@ function fill(r: RecipeDto) {
   steps.value = (r.steps.length ? r.steps : ['']).map((text) => ({ key: nextKey++, text }))
   tags.value = [...r.tags]
   sourceUrl.value = r.sourceUrl ?? ''
+  // Déjà enregistrés hors catalogue : on ne redemande pas.
+  unlistedAccepted.value = r.ingredients.filter((i) => !i.ingredientId).map((i) => i.name)
   currentPhotoUrl.value = r.photoUrl
+}
+
+/** Ingrédient du catalogue d'une ligne existante, `null` si elle est hors catalogue. */
+function catalogIngredient(i: RecipeDto['ingredients'][number]): IngredientDto | null {
+  if (i.ingredientId === null || i.category === null || i.diet === null) return null
+  return (
+    catalog.value.find((c) => c.id === i.ingredientId) ?? {
+      id: i.ingredientId,
+      name: i.name,
+      category: i.category,
+      diet: i.diet,
+      seasonMonths: i.seasonMonths,
+    }
+  )
 }
 
 /* Ingrédients et étapes */
@@ -250,31 +284,51 @@ const toNumber = (value: string) => {
   return value.trim() === '' || Number.isNaN(n) ? null : n
 }
 
+interface FieldProblem {
+  field: string
+  message: string
+}
+
+const filledRows = () => rows.value.filter((r) => r.ingredient || r.search.trim())
+
+/** Lignes encore hors catalogue (après rapprochement des écritures proches). */
+const unlistedRows = () => filledRows().filter((r) => !r.ingredient)
+
 /** Le remplacement hors saison vaut pour un produit précis : on l'oublie si on en change. */
 function resetReplacement(row: IngredientRow) {
   row.replaceable = null
   row.substitutes = []
 }
 
-function buildInput(): RecipeInput | string {
-  const filled = rows.value.filter((r) => r.ingredient || r.search.trim())
-  const unknown = filled.find((r) => !r.ingredient)
-  if (unknown) {
-    return `Choisis « ${unknown.search.trim()} » dans la liste, ou ajoute-le au catalogue.`
-  }
+function buildInput(): RecipeInput | FieldProblem {
   const times = [
-    ['préparation', prep.value],
-    ['cuisson', cook.value],
-    ['repos', rest.value],
+    ['prep', 'préparation', prep.value],
+    ['cook', 'cuisson', cook.value],
+    ['rest', 'repos', rest.value],
   ] as const
-  const badTime = times.find(([, v]) => v.trim() && toNumber(v) === null)
-  if (badTime) return `Le temps de ${badTime[0]} doit être un nombre de minutes.`
+  const filled = filledRows()
+  const badQty = filled.find((r) => r.quantity.trim() && toNumber(r.quantity) === null)
+  const badTime = times.find(([, , v]) => v.trim() && toNumber(v) === null)
+  // Dans l'ordre de la page, pour amener la personne sur la première erreur.
+  if (badTime) {
+    return {
+      field: badTime[0],
+      message: `Le temps de ${badTime[1]} doit être un nombre de minutes.`,
+    }
+  }
+  if (badQty) {
+    return {
+      field: `qty-${badQty.key}`,
+      message: `La quantité de « ${badQty.search.trim()} » n'est pas un nombre.`,
+    }
+  }
   const noSubstitute = filled.find((r) => r.replaceable === 'liste' && !r.substitutes.length)
   if (noSubstitute) {
-    return `Choisis au moins un remplaçant pour « ${noSubstitute.search} », ou repasse-le en « Indispensable ».`
+    return {
+      field: `ingredient-${noSubstitute.key}`,
+      message: `Choisis au moins un remplaçant pour « ${noSubstitute.search.trim()} », ou repasse-le en « Indispensable ».`,
+    }
   }
-  const badQty = filled.find((r) => r.quantity.trim() && toNumber(r.quantity) === null)
-  if (badQty) return `La quantité de « ${badQty.search} » n'est pas un nombre.`
   return {
     title: title.value,
     description: description.value,
@@ -287,7 +341,8 @@ function buildInput(): RecipeInput | string {
     steps: steps.value.map((s) => s.text),
     sourceUrl: sourceUrl.value.trim(),
     ingredients: filled.map((r) => ({
-      ingredientId: r.ingredient!.id,
+      ingredientId: r.ingredient?.id ?? null,
+      name: r.ingredient ? null : r.search.trim(),
       quantity: toNumber(r.quantity),
       unit: r.unit,
       note: r.note,
@@ -300,23 +355,108 @@ function buildInput(): RecipeInput | string {
   }
 }
 
-async function save() {
+/** Champ du formulaire visé par une erreur de validation (chemin Zod). */
+function fieldForIssue(path: readonly PropertyKey[]): string {
+  const [first, index, sub] = path
+  if (first === 'ingredients' && typeof index === 'number') {
+    const row = filledRows()[index]
+    if (row) return sub === 'quantity' ? `qty-${row.key}` : `ingredient-${row.key}`
+  }
+  if (first === 'steps' && typeof index === 'number') {
+    // Les étapes vides sont retirées après validation : l'indice suit la saisie.
+    const step = steps.value[index]
+    if (step) return `step-${step.key}`
+  }
+  if (first === 'tags') return 'tags'
+  return String(first ?? 'title')
+}
+
+/** Message sous le champ, puis on y amène la personne (défilement et focus). */
+async function showFieldError(problem: FieldProblem) {
+  fieldError.value = problem
+  error.value = problem.message
+  await nextTick()
+  const el = document.getElementById(fieldId(problem.field))
+  if (el) {
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    el.focus({ preventScroll: true })
+  } else {
+    errorBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  }
+}
+
+/** Erreur sans champ précis (réseau, photo, serveur) : on montre le message. */
+async function showError(message: string) {
+  fieldError.value = null
+  error.value = message
+  await nextTick()
+  errorBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+}
+
+function clearErrors() {
   error.value = null
+  fieldError.value = null
+  unlistedPending.value = null
+}
+
+/** « Enregistrer quand même » : les ingrédients listés restent hors catalogue. */
+function acceptUnlisted() {
+  unlistedAccepted.value = [...(unlistedPending.value ?? [])]
+  unlistedPending.value = null
+  void save()
+}
+
+/** « Les ajouter au catalogue » : retour sur la première ligne concernée. */
+async function reviewUnlisted() {
+  unlistedPending.value = null
+  const row = unlistedRows()[0]
+  if (!row) return
+  pickers.value[row.key]?.startCreating()
+  await nextTick()
+  const el = document.getElementById(fieldId(`ingredient-${row.key}`))
+  el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  el?.focus({ preventScroll: true })
+}
+
+async function save() {
+  clearErrors()
+  // « Oeufs » tapé sans choisir dans la liste : c'est l'« Œuf » du catalogue.
+  for (const row of filledRows()) {
+    if (row.ingredient) continue
+    const same = findSameIngredient(row.search, catalog.value)
+    if (same) {
+      row.ingredient = same
+      row.search = same.name
+    }
+  }
   const input = buildInput()
-  if (typeof input === 'string') {
-    error.value = input
+  if (!('title' in input)) {
+    await showFieldError(input)
     return
   }
   const parsed = recipeInputSchema.safeParse(input)
   if (!parsed.success) {
-    error.value = parsed.error.issues[0]?.message ?? 'Vérifie le formulaire.'
+    const issue = parsed.error.issues[0]
+    await showFieldError({
+      field: fieldForIssue(issue?.path ?? []),
+      message: issue?.message ?? 'Vérifie le formulaire.',
+    })
+    return
+  }
+  // Ingrédients hors catalogue pas encore acceptés : on explique avant d'enregistrer.
+  const unlisted = unlistedRows().map((r) => r.search.trim())
+  if (unlisted.some((name) => !unlistedAccepted.value.includes(name))) {
+    unlistedPending.value = unlisted
+    await nextTick()
+    unlistedPanel.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    unlistedPanel.value?.focus({ preventScroll: true })
     return
   }
   saving.value = true
   const photo = newPhoto.value ? await shrinkPhoto(newPhoto.value) : null
   if (photo && photo.size > MAX_PHOTO_BYTES) {
-    error.value = 'Cette photo est trop lourde (15 Mo au plus).'
     saving.value = false
+    await showError('Cette photo est trop lourde (15 Mo au plus).')
     return
   }
   let saved: RecipeDto | null = null
@@ -338,13 +478,23 @@ async function save() {
     if (saved) {
       // La recette est enregistrée : on passe en modification pour réessayer la photo.
       if (!isEdit.value) await router.replace({ name: 'edit', params: { id: saved.id } })
-      error.value = `Recette enregistrée, mais la photo n'est pas passée : ${message}`
+      await showError(`Recette enregistrée, mais la photo n'est pas passée : ${message}`)
     } else {
-      error.value = message
+      await showError(message)
     }
   } finally {
     saving.value = false
   }
+}
+
+const timeFields = [
+  { field: 'prep', label: 'Préparation', placeholder: '15', model: prep },
+  { field: 'cook', label: 'Cuisson', placeholder: '20', model: cook },
+  { field: 'rest', label: 'Repos', placeholder: '0', model: rest },
+] as const
+
+function onCreated(ingredient: IngredientDto) {
+  if (!catalog.value.some((c) => c.id === ingredient.id)) catalog.value.push(ingredient)
 }
 
 function cancel() {
@@ -390,17 +540,24 @@ function cancel() {
       <label class="form__field">
         <span>Titre</span>
         <input
+          :id="fieldId('title')"
           v-model="title"
           class="field"
           maxlength="120"
           required
           placeholder="Velouté de potimarron"
+          :aria-invalid="errorIdFor('title') ? true : undefined"
+          :aria-describedby="errorIdFor('title')"
         />
+        <span v-if="errorFor('title')" :id="errorIdFor('title')" class="error">
+          {{ errorFor('title') }}
+        </span>
       </label>
 
       <label class="form__field">
         <span>En deux mots <em class="muted">(facultatif)</em></span>
         <textarea
+          :id="fieldId('description')"
           v-model="description"
           class="field form__textarea"
           rows="2"
@@ -443,19 +600,27 @@ function cancel() {
       <fieldset class="form__fieldset">
         <legend>Temps <em class="muted">(en minutes)</em></legend>
         <div class="form__times">
-          <label class="form__field">
-            <span>Préparation</span>
-            <input v-model="prep" class="field" inputmode="numeric" placeholder="15" />
-          </label>
-          <label class="form__field">
-            <span>Cuisson</span>
-            <input v-model="cook" class="field" inputmode="numeric" placeholder="20" />
-          </label>
-          <label class="form__field">
-            <span>Repos</span>
-            <input v-model="rest" class="field" inputmode="numeric" placeholder="0" />
+          <label v-for="t in timeFields" :key="t.field" class="form__field">
+            <span>{{ t.label }}</span>
+            <input
+              :id="fieldId(t.field)"
+              v-model="t.model.value"
+              class="field"
+              inputmode="numeric"
+              :placeholder="t.placeholder"
+              :aria-invalid="errorIdFor(t.field) ? true : undefined"
+              :aria-describedby="errorIdFor(t.field)"
+            />
           </label>
         </div>
+        <p
+          v-for="t in timeFields.filter((t) => errorFor(t.field))"
+          :id="errorIdFor(t.field)"
+          :key="t.field"
+          class="error"
+        >
+          {{ errorFor(t.field) }}
+        </p>
       </fieldset>
 
       <fieldset class="form__fieldset">
@@ -484,20 +649,26 @@ function cancel() {
         <ol class="form__rows">
           <li v-for="(row, index) in rows" :key="row.key" class="card form__row">
             <IngredientPicker
+              :ref="(el) => (pickers[row.key] = el as InstanceType<typeof IngredientPicker> | null)"
               v-model="row.ingredient"
               v-model:search="row.search"
               :catalog="catalog"
               :label="`Ingrédient ${index + 1}`"
-              @created="catalog.push($event)"
+              :input-id="fieldId(`ingredient-${row.key}`)"
+              :error-id="errorIdFor(`ingredient-${row.key}`)"
+              @created="onCreated"
               @update:model-value="(i) => i || resetReplacement(row)"
             />
             <div class="form__row-line">
               <input
+                :id="fieldId(`qty-${row.key}`)"
                 v-model="row.quantity"
                 class="field form__qty"
                 inputmode="decimal"
                 placeholder="Qté"
                 :aria-label="`Quantité de l'ingrédient ${index + 1}`"
+                :aria-invalid="errorIdFor(`qty-${row.key}`) ? true : undefined"
+                :aria-describedby="errorIdFor(`qty-${row.key}`)"
               />
               <input
                 v-model="row.unit"
@@ -534,8 +705,16 @@ function cancel() {
               :ingredient="row.ingredient"
               :catalog="catalog"
               :label="row.ingredient.name"
-              @created="catalog.push($event)"
+              @created="onCreated"
             />
+            <p
+              v-for="f in [`ingredient-${row.key}`, `qty-${row.key}`].filter((f) => errorFor(f))"
+              :id="errorIdFor(f)"
+              :key="f"
+              class="error"
+            >
+              {{ errorFor(f) }}
+            </p>
           </li>
         </ol>
         <button type="button" class="btn btn--ghost" @click="rows.push(emptyRow())">
@@ -550,11 +729,14 @@ function cancel() {
           <li v-for="(step, index) in steps" :key="step.key" class="form__step">
             <span class="form__step-n" aria-hidden="true">{{ index + 1 }}</span>
             <textarea
+              :id="fieldId(`step-${step.key}`)"
               v-model="step.text"
               class="field form__textarea"
               rows="3"
               maxlength="2000"
               :aria-label="`Étape ${index + 1}`"
+              :aria-invalid="errorIdFor(`step-${step.key}`) ? true : undefined"
+              :aria-describedby="errorIdFor(`step-${step.key}`)"
               :placeholder="index === 0 ? 'Laver et couper le potimarron en cubes…' : ''"
             />
             <div class="form__step-tools">
@@ -613,6 +795,7 @@ function cancel() {
         </div>
         <div class="form__row-line">
           <input
+            :id="fieldId('tags')"
             v-model="customTag"
             class="field form__grow"
             maxlength="30"
@@ -627,15 +810,57 @@ function cancel() {
       <label class="form__field">
         <span>Source <em class="muted">(adresse web, facultatif)</em></span>
         <input
+          :id="fieldId('sourceUrl')"
           v-model="sourceUrl"
           class="field"
           type="url"
           inputmode="url"
           placeholder="https://…"
+          :aria-invalid="errorIdFor('sourceUrl') ? true : undefined"
+          :aria-describedby="errorIdFor('sourceUrl')"
         />
+        <span v-if="errorFor('sourceUrl')" :id="errorIdFor('sourceUrl')" class="error">
+          {{ errorFor('sourceUrl') }}
+        </span>
       </label>
 
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <div
+        v-if="unlistedPending"
+        ref="unlistedPanel"
+        class="card form__unlisted"
+        role="alertdialog"
+        aria-labelledby="unlisted-title"
+        aria-describedby="unlisted-text"
+        tabindex="-1"
+      >
+        <p id="unlisted-title" class="form__unlisted-title">
+          {{
+            unlistedPending.length > 1
+              ? 'Ces ingrédients ne sont pas dans le catalogue'
+              : "Cet ingrédient n'est pas dans le catalogue"
+          }}
+          : {{ unlistedPending.map((n) => `« ${n} »`).join(', ') }}
+        </p>
+        <p id="unlisted-text" class="muted">
+          Tu peux enregistrer quand même, mais sans fiche au catalogue
+          {{ unlistedPending.length > 1 ? 'ils ne seront' : 'il ne sera' }} pas rangé{{
+            unlistedPending.length > 1 ? 's' : ''
+          }}
+          par rayon dans la liste de courses, et
+          {{ unlistedPending.length > 1 ? 'ils ne compteront' : 'il ne comptera' }} pas pour la
+          saison de la recette (si c'est un fruit ou un légume). Et comme on ne sait pas
+          {{ unlistedPending.length > 1 ? "s'ils sont" : "s'il est" }} végétarien, la recette ne
+          sortira plus dans les recettes végétariennes ou vegan.
+        </p>
+        <div class="form__unlisted-actions">
+          <button type="button" class="btn btn--ghost" @click="reviewUnlisted">
+            Ajouter au catalogue
+          </button>
+          <button type="button" class="btn" @click="acceptUnlisted">Enregistrer quand même</button>
+        </div>
+      </div>
+
+      <p v-if="error" ref="errorBox" class="error" role="alert">{{ error }}</p>
 
       <div class="form__actions">
         <button type="button" class="btn btn--ghost" @click="cancel">Annuler</button>
@@ -669,6 +894,30 @@ function cancel() {
   gap: 6px;
   color: var(--c-muted);
   font-size: 14px;
+}
+
+.form__unlisted {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-color: var(--c-tomato);
+}
+
+.form__unlisted p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.form__unlisted-title {
+  font-weight: 600;
+}
+
+.form__unlisted-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .form__body {

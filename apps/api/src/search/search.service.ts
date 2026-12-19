@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import {
   maskToMonths,
   recipeDiet,
+  UNKNOWN_INGREDIENT,
   recipePhotoUrl,
   recipeSeasonMask,
   substituteSeasonMask,
@@ -54,10 +55,10 @@ export class SearchService {
     const ingredientsByRecipe = new Map<
       string,
       {
-        id: string
+        id: string | null
         name: string
         optional: boolean
-        diet: (typeof ingredients.$inferSelect)['diet']
+        diet: (typeof ingredients.$inferSelect)['diet'] | null
         seasonMask: number | null
         replaceable: (typeof recipeIngredients.$inferSelect)['replaceable']
         substituteIds: string[]
@@ -68,6 +69,7 @@ export class SearchService {
         recipeId: recipeIngredients.recipeId,
         id: ingredients.id,
         name: ingredients.name,
+        freeName: recipeIngredients.name,
         optional: recipeIngredients.optional,
         diet: ingredients.diet,
         seasonMask: ingredients.seasonMask,
@@ -75,12 +77,12 @@ export class SearchService {
         substituteIds: recipeIngredients.substituteIds,
       })
       .from(recipeIngredients)
-      .innerJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
+      .leftJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
       .where(inArray(recipeIngredients.recipeId, ids))
       .orderBy(asc(recipeIngredients.position))
       .all()) {
-      const { recipeId, ...ingredient } = row
-      push(ingredientsByRecipe, recipeId, ingredient)
+      const { recipeId, name, freeName, ...ingredient } = row
+      push(ingredientsByRecipe, recipeId, { ...ingredient, name: name ?? freeName ?? '' })
     }
 
     // Mois de saison des remplaçants (mode `liste`), pour le calcul de saison.
@@ -148,7 +150,10 @@ export class SearchService {
         difficulty: r.difficulty,
         servings: r.servings,
         totalMinutes: minutes > 0 ? minutes : null,
-        diet: recipeDiet(required),
+        // Hors catalogue, régime inconnu : prudence (voir `UNKNOWN_INGREDIENT`).
+        diet: recipeDiet(
+          required.map((i) => (i.diet === null ? UNKNOWN_INGREDIENT : { diet: i.diet })),
+        ),
         seasonMonths: seasonMask === null ? null : maskToMonths(seasonMask),
         ingredients: items.map(({ id, name, optional, replaceable, substituteIds }) => ({
           id,

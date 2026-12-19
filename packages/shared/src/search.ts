@@ -25,7 +25,8 @@ import {
 } from './season.js'
 
 export interface RecipeSummaryIngredient {
-  id: string
+  /** `null` : ingrédient hors catalogue (compte pour la recherche texte, pas pour les filtres). */
+  id: string | null
   name: string
   optional: boolean
   /** Remplaçable hors saison : la recette se fait aussi sans lui. */
@@ -264,7 +265,7 @@ export function textScore(r: RecipeSummaryDto, q: string): number {
 
 /** L'ingrédient est-il indispensable si l'on veut éviter `excluded` ? */
 function isRequiredDespite(i: RecipeSummaryIngredient, excluded: readonly string[]): boolean {
-  if (i.optional || !excluded.includes(i.id)) return false
+  if (i.optional || i.id === null || !excluded.includes(i.id)) return false
   if (i.replaceable === 'saison') return false
   if (i.replaceable === 'liste') return i.substituteIds.every((id) => excluded.includes(id))
   return true

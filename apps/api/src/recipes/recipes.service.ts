@@ -4,6 +4,7 @@ import {
   isSeasonalMask,
   maskToMonths,
   recipeDiet,
+  UNKNOWN_INGREDIENT,
   recipePhotoUrl,
   recipeSeasonMask,
   substituteSeasonMask,
@@ -209,7 +210,14 @@ export class RecipesService {
   }
 
   private writeChildren(tx: Tx, recipeId: string, data: RecipeData): void {
-    const ids = [...new Set(data.ingredients.flatMap((i) => [i.ingredientId, ...i.substituteIds]))]
+    const ids = [
+      ...new Set(
+        data.ingredients.flatMap((i) => [
+          ...(i.ingredientId ? [i.ingredientId] : []),
+          ...i.substituteIds,
+        ]),
+      ),
+    ]
     const masks = new Map(
       ids.length
         ? tx
@@ -228,7 +236,8 @@ export class RecipesService {
     if (data.ingredients.length) {
       const lines = data.ingredients.map((i) => {
         // Seul un produit frais à saison limitée se remplace « hors saison ».
-        const seasonal = isSeasonalMask(masks.get(i.ingredientId) ?? null)
+        const seasonal =
+          i.ingredientId !== null && isSeasonalMask(masks.get(i.ingredientId) ?? null)
         const substituteIds =
           seasonal && i.replaceable === 'liste'
             ? i.substituteIds.filter((id) => id !== i.ingredientId)
@@ -282,7 +291,7 @@ export class RecipesService {
     const lines = this.db
       .select({ line: recipeIngredients, ingredient: ingredients })
       .from(recipeIngredients)
-      .innerJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
+      .leftJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
       .where(eq(recipeIngredients.recipeId, recipe.id))
       .orderBy(asc(recipeIngredients.position))
       .all()
@@ -313,7 +322,9 @@ export class RecipesService {
       ...notes.map((n) => n.memberId),
     ])
     const person = (id: string | null) => (id ? (people.get(id) ?? null) : null)
-    // Un ingrédient facultatif ne compte ni pour la saison ni pour le régime.
+    // Un ingrédient facultatif ne compte ni pour la saison ni pour le régime. Hors
+    // catalogue, il ne compte pas pour la saison, et son régime est inconnu :
+    // prudence, la recette n'est plus végétarienne (lardons tapés librement).
     const substitutes = this.substitutes(lines.flatMap((l) => l.line.substituteIds))
     const substitutesOf = (ids: string[]) =>
       ids.flatMap((id) => {
@@ -323,7 +334,7 @@ export class RecipesService {
     const required = lines.filter((l) => !l.line.optional)
     const seasonMask = recipeSeasonMask(
       required.map(({ line, ingredient }) => ({
-        seasonMask: ingredient.seasonMask,
+        seasonMask: ingredient?.seasonMask ?? null,
         replaceable: line.replaceable,
         substituteMasks: substitutesOf(line.substituteIds).map(substituteSeasonMask),
       })),
@@ -344,11 +355,11 @@ export class RecipesService {
       photoUrl: recipePhotoUrl(recipe.photoPath),
       ingredients: lines.map(({ line, ingredient }) => ({
         id: line.id,
-        ingredientId: ingredient.id,
-        name: ingredient.name,
-        category: ingredient.category,
-        diet: ingredient.diet,
-        seasonMonths: ingredient.seasonMask === null ? null : maskToMonths(ingredient.seasonMask),
+        ingredientId: ingredient?.id ?? null,
+        name: ingredient?.name ?? line.name ?? '',
+        category: ingredient?.category ?? null,
+        diet: ingredient?.diet ?? null,
+        seasonMonths: ingredient?.seasonMask == null ? null : maskToMonths(ingredient.seasonMask),
         quantity: line.quantity,
         unit: line.unit,
         note: line.note,
@@ -363,7 +374,7 @@ export class RecipesService {
         })),
       })),
       tags: tagNames,
-      diet: recipeDiet(required.map((l) => l.ingredient)),
+      diet: recipeDiet(required.map((l) => l.ingredient ?? UNKNOWN_INGREDIENT)),
       seasonMonths: seasonMask === null ? null : maskToMonths(seasonMask),
       notes: notes.map((n) => ({
         id: n.id,

@@ -157,6 +157,12 @@ Règles importantes :
 - **Régime calculé.** Chaque ingrédient a un régime (`vegan`, `vegetarien`,
   `poisson`, `viande`) ; la recette prend le moins strict. Code :
   `recipeDiet()`.
+- **Ingrédient hors catalogue.** Une ligne de recette peut porter un nom
+  libre (`recipe_ingredients.name`, `ingredient_id` à `null`) : rangée dans
+  « Autres » dans les courses, ignorée pour la saison, et comptée comme
+  « viande » pour le régime par prudence (`UNKNOWN_INGREDIENT`). Le
+  formulaire l'explique avant d'enregistrer. Les noms sont rapprochés du
+  catalogue avec tolérance (`packages/shared/src/ingredient-match.ts`).
 - **Calendrier France métropolitaine** : `packages/shared/src/ingredients.ts`
   (≈160 ingrédients). Il est inséré au démarrage de l'API s'il manque des
   lignes ; les ingrédients ajoutés ou modifiés par les groupes ne sont jamais

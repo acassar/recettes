@@ -10,6 +10,7 @@ export const catalog: IngredientDto[] = [
   },
   { id: 'i2', name: 'Oignon', category: 'legume', diet: 'vegan', seasonMonths: null },
   { id: 'i3', name: 'Échalote', category: 'legume', diet: 'vegan', seasonMonths: null },
+  { id: 'i4', name: 'Œuf', category: 'cremerie', diet: 'vegetarien', seasonMonths: null },
 ]
 
 export function recipe(overrides: Partial<RecipeDto> = {}): RecipeDto {

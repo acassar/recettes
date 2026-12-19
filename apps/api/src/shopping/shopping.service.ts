@@ -94,12 +94,13 @@ export class ShoppingService {
         .select({
           ingredientId: ingredients.id,
           name: ingredients.name,
+          freeName: recipeIngredients.name,
           category: ingredients.category,
           quantity: recipeIngredients.quantity,
           unit: recipeIngredients.unit,
         })
         .from(recipeIngredients)
-        .innerJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
+        .leftJoin(ingredients, eq(ingredients.id, recipeIngredients.ingredientId))
         .where(
           and(eq(recipeIngredients.recipeId, recipe.id), eq(recipeIngredients.optional, false)),
         )
@@ -107,18 +108,20 @@ export class ShoppingService {
         .all()
 
       for (const line of lines) {
+        // Un ingrédient hors catalogue n'a pas de rayon : il va dans « Autres ».
+        const label = line.name ?? line.freeName ?? ''
         const unit = normalizeUnit(line.unit)
         const quantity = scaleQuantity(line.quantity, recipe.servings, servings)
         const item =
-          this.findRecipeItem(tx, list.id, line.ingredientId, unit) ??
+          this.findRecipeItem(tx, list.id, line.ingredientId, label, unit) ??
           tx
             .insert(shoppingListItems)
             .values({
               listId: list.id,
               ingredientId: line.ingredientId,
-              label: line.name,
+              label,
               unit,
-              category: line.category,
+              category: line.category ?? 'autre',
               position: this.nextPosition(tx, list.id),
             })
             .returning()
@@ -361,11 +364,15 @@ export class ShoppingService {
     )
   }
 
-  /** Ligne issue de recettes pour cet ingrédient et cette unité (les articles libres restent à part). */
+  /**
+   * Ligne issue de recettes pour cet ingrédient et cette unité (les articles
+   * libres restent à part). Hors catalogue, on rapproche par le nom.
+   */
   private findRecipeItem(
     tx: Tx,
     listId: string,
-    ingredientId: string,
+    ingredientId: string | null,
+    label: string,
     unit: string | null,
   ): ItemRow | undefined {
     return tx
@@ -374,7 +381,12 @@ export class ShoppingService {
       .where(
         and(
           eq(shoppingListItems.listId, listId),
-          eq(shoppingListItems.ingredientId, ingredientId),
+          ingredientId === null
+            ? and(
+                isNull(shoppingListItems.ingredientId),
+                sql`lower(${shoppingListItems.label}) = lower(${label})`,
+              )
+            : eq(shoppingListItems.ingredientId, ingredientId),
           unit === null ? isNull(shoppingListItems.unit) : eq(shoppingListItems.unit, unit),
           this.hasContributions(),
         ),
