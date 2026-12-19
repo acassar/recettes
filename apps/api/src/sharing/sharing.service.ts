@@ -106,81 +106,76 @@ export class SharingService {
       return { mode: 'share', recipeId: recipe.id, groupId: target.id, groupName: target.name }
     }
 
-    const copyId = this.db.transaction((tx) =>
-      this.copyRecipe(tx, recipe, target.id, targetMemberId),
-    )
+    const copyId = this.db.transaction((tx) => {
+      const id = this.copyRecipe(tx, recipe, target.id, { memberId: targetMemberId })
+      tx.insert(recipeGroups)
+        .values({ recipeId: id, groupId: target.id, addedByMemberId: targetMemberId ?? null })
+        .run()
+      return id
+    })
     return { mode: 'copy', recipeId: copyId, groupId: target.id, groupName: target.name }
   }
 
   /**
-   * Délier : le groupe courant garde sa propre copie de la recette et quitte
-   * le partage. Les autres groupes gardent la recette d'origine. Favoris et
-   * listes de courses du groupe suivent la copie.
+   * Délier : le groupe courant et les autres groupes ne partagent plus la
+   * recette, chacun garde sa version. Le côté du groupe d'origine garde la
+   * recette (même id, même auteur) ; l'autre côté passe sur une copie qui
+   * conserve l'auteur et les dates. Favoris et listes de courses suivent.
+   * Renvoie la recette du groupe courant (nouvel id s'il passe sur la copie).
    */
-  unlink(group: GroupRow, recipeId: string, memberId?: string): UnlinkedRecipeDto {
+  unlink(group: GroupRow, recipeId: string): UnlinkedRecipeDto {
     const recipe = this.getVisible(group, recipeId)
-    const copyId = this.db.transaction((tx) => {
+    return this.db.transaction((tx) => {
       const others = this.linkedGroups(tx, recipe.id).filter((g) => g.id !== group.id)
-      const nextOwner = others[0]
-      if (!nextOwner) {
+      if (!others.length) {
         throw new BadRequestException("Cette recette n'est partagée avec aucun autre groupe.")
       }
-      const newId = this.copyRecipe(tx, recipe, group.id, memberId)
+      const currentIsOwner = recipe.ownerGroupId === group.id
+      const movedGroupIds = currentIsOwner ? others.map((g) => g.id) : [group.id]
+      // Les groupes qui passent sur la copie : le premier d'entre eux la possède.
+      const newOwnerId = movedGroupIds[0]!
+      const copyId = this.copyRecipe(tx, recipe, newOwnerId, { keepHistory: true })
 
-      tx.delete(recipeGroups)
-        .where(and(eq(recipeGroups.recipeId, recipe.id), eq(recipeGroups.groupId, group.id)))
+      tx.update(recipeGroups)
+        .set({ recipeId: copyId })
+        .where(
+          and(eq(recipeGroups.recipeId, recipe.id), inArray(recipeGroups.groupId, movedGroupIds)),
+        )
         .run()
-      if (recipe.ownerGroupId === group.id) {
-        tx.update(recipes)
-          .set({ ownerGroupId: nextOwner.id, updatedAt: recipe.updatedAt })
-          .where(eq(recipes.id, recipe.id))
-          .run()
-      }
-
-      const groupMembers = tx
-        .select({ id: members.id })
-        .from(members)
-        .where(eq(members.groupId, group.id))
-        .all()
-        .map((m) => m.id)
-      if (groupMembers.length) {
-        const favs = tx
-          .select()
-          .from(favorites)
-          .where(and(eq(favorites.recipeId, recipe.id), inArray(favorites.memberId, groupMembers)))
-          .all()
-        if (favs.length) {
-          tx.insert(favorites)
-            .values(favs.map((f) => ({ ...f, recipeId: newId })))
-            .run()
-          tx.delete(favorites)
-            .where(
-              and(eq(favorites.recipeId, recipe.id), inArray(favorites.memberId, groupMembers)),
-            )
-            .run()
-        }
-      }
-
-      const groupLists = tx
-        .select({ id: shoppingLists.id })
-        .from(shoppingLists)
-        .where(eq(shoppingLists.groupId, group.id))
-        .all()
-        .map((l) => l.id)
-      if (groupLists.length) {
-        tx.update(shoppingListRecipes)
-          .set({ recipeId: newId })
-          .where(
-            and(
-              eq(shoppingListRecipes.recipeId, recipe.id),
-              inArray(shoppingListRecipes.listId, groupLists),
-            ),
-          )
-          .run()
-      }
-      return newId
+      this.moveFavorites(tx, recipe.id, copyId, movedGroupIds)
+      this.moveShoppingLists(tx, recipe.id, copyId, movedGroupIds)
+      return { recipeId: currentIsOwner ? recipe.id : copyId }
     })
-    return { recipeId: copyId }
+  }
+
+  private moveFavorites(tx: Tx, fromId: string, toId: string, groupIds: string[]): void {
+    const memberIds = tx
+      .select({ id: members.id })
+      .from(members)
+      .where(inArray(members.groupId, groupIds))
+      .all()
+      .map((m) => m.id)
+    if (!memberIds.length) return
+    tx.update(favorites)
+      .set({ recipeId: toId })
+      .where(and(eq(favorites.recipeId, fromId), inArray(favorites.memberId, memberIds)))
+      .run()
+  }
+
+  private moveShoppingLists(tx: Tx, fromId: string, toId: string, groupIds: string[]): void {
+    const listIds = tx
+      .select({ id: shoppingLists.id })
+      .from(shoppingLists)
+      .where(inArray(shoppingLists.groupId, groupIds))
+      .all()
+      .map((l) => l.id)
+    if (!listIds.length) return
+    tx.update(shoppingListRecipes)
+      .set({ recipeId: toId })
+      .where(
+        and(eq(shoppingListRecipes.recipeId, fromId), inArray(shoppingListRecipes.listId, listIds)),
+      )
+      .run()
   }
 
   /** Groupes où la recette apparaît, dans l'ordre des ajouts. */
@@ -194,31 +189,33 @@ export class SharingService {
       .all()
   }
 
-  /** Copie indépendante (ingrédients, étiquettes, photo) rangée dans `groupId`. */
-  private copyRecipe(tx: Tx, recipe: RecipeRow, groupId: string, memberId?: string): string {
-    const {
-      id: _id,
-      createdAt: _createdAt,
-      updatedAt: _updatedAt,
-      deletedAt: _deletedAt,
-      ...fields
-    } = recipe
+  /**
+   * Copie indépendante (ingrédients, étiquettes, photo) appartenant à
+   * `ownerGroupId`, sans l'ajouter à un groupe (`recipe_groups`).
+   * `keepHistory` garde l'auteur et les dates (déliaison) ; sinon la copie est
+   * une nouvelle recette signée par `memberId`.
+   */
+  private copyRecipe(
+    tx: Tx,
+    recipe: RecipeRow,
+    ownerGroupId: string,
+    options: { memberId?: string; keepHistory?: boolean },
+  ): string {
+    const { id: _id, deletedAt: _deletedAt, createdAt, updatedAt, ...fields } = recipe
+    const history = options.keepHistory
+      ? { createdAt, updatedAt }
+      : { createdByMemberId: options.memberId ?? null, updatedByMemberId: null }
     const copy = tx
       .insert(recipes)
       .values({
         ...fields,
+        ...history,
         photoPath: this.copyPhoto(recipe.photoPath),
-        ownerGroupId: groupId,
+        ownerGroupId,
         copiedFromRecipeId: recipe.id,
-        createdByMemberId: memberId ?? null,
-        updatedByMemberId: null,
       })
       .returning({ id: recipes.id })
       .get()
-
-    tx.insert(recipeGroups)
-      .values({ recipeId: copy.id, groupId, addedByMemberId: memberId ?? null })
-      .run()
 
     const ingredientRows = tx
       .select()

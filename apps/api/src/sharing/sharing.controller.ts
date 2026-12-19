@@ -6,7 +6,7 @@ import {
   type SentRecipeDto,
   type UnlinkedRecipeDto,
 } from '@recettes/shared'
-import { CurrentGroup, CurrentMemberId, GroupTokenGuard } from '../groups/group-token.guard.js'
+import { CurrentGroup, GroupTokenGuard } from '../groups/group-token.guard.js'
 import type { GroupRow } from '../groups/groups.service.js'
 import { SharingService } from './sharing.service.js'
 
@@ -35,11 +35,7 @@ export class SharingController {
   /** Délier : ce groupe garde sa propre version et quitte le partage. */
   @Post(':id/unlink')
   @HttpCode(200)
-  unlink(
-    @CurrentGroup() group: GroupRow,
-    @CurrentMemberId() memberId: string | undefined,
-    @Param('id') id: string,
-  ): UnlinkedRecipeDto {
-    return this.sharing.unlink(group, id, memberId)
+  unlink(@CurrentGroup() group: GroupRow, @Param('id') id: string): UnlinkedRecipeDto {
+    return this.sharing.unlink(group, id)
   }
 }

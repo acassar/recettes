@@ -149,10 +149,10 @@ describe('SharingService', () => {
     expect(() => sharing.links(nous, deleted.id)).toThrow(NotFoundException)
   })
 
-  it('délie : le groupe garde sa version, avec ses favoris et ses listes', () => {
-    const recipe = insertRecipe(db, nous)
-    sharing.send(nous, recipe.id, { targetToken: famille.token, mode: 'share' })
+  it('délie depuis le groupe d’origine : il garde la recette, les autres passent sur une copie', () => {
     const adrien = groupsService.addMember(nous, 'Adrien')
+    const recipe = insertRecipe(db, nous, { createdByMemberId: adrien.id })
+    sharing.send(nous, recipe.id, { targetToken: famille.token, mode: 'share' })
     const tata = groupsService.addMember(famille, 'Tata')
     db.insert(favorites)
       .values([
@@ -162,27 +162,46 @@ describe('SharingService', () => {
       .run()
     const list = db
       .insert(shoppingLists)
-      .values({ groupId: nous.id, name: 'Samedi' })
+      .values({ groupId: famille.id, name: 'Samedi' })
       .returning()
       .get()
     db.insert(shoppingListRecipes)
       .values({ listId: list.id, recipeId: recipe.id, servings: 4 })
       .run()
 
-    // Délier depuis le groupe d'origine : la famille garde l'original et en devient propriétaire.
-    const { recipeId } = sharing.unlink(nous, recipe.id, adrien.id)
-    expect(recipeId).not.toBe(recipe.id)
-    expect(titles(nous).map((r) => r.id)).toEqual([recipeId])
-    expect(titles(famille).map((r) => r.id)).toEqual([recipe.id])
-    expect(db.select().from(recipes).where(eq(recipes.id, recipe.id)).get()!.ownerGroupId).toBe(
-      famille.id,
-    )
+    expect(sharing.unlink(nous, recipe.id)).toEqual({ recipeId: recipe.id })
+    expect(titles(nous).map((r) => r.id)).toEqual([recipe.id])
+    const [familyCopy] = titles(famille)
+    expect(familyCopy!.id).not.toBe(recipe.id)
+    const copy = db.select().from(recipes).where(eq(recipes.id, familyCopy!.id)).get()!
+    // La copie garde l'auteur et la date : c'est la même recette, séparée.
+    expect(copy).toMatchObject({
+      ownerGroupId: famille.id,
+      copiedFromRecipeId: recipe.id,
+      createdByMemberId: adrien.id,
+      createdAt: recipe.createdAt,
+    })
 
     const favs = db.select().from(favorites).all()
-    expect(favs.find((f) => f.memberId === adrien.id)?.recipeId).toBe(recipeId)
-    expect(favs.find((f) => f.memberId === tata.id)?.recipeId).toBe(recipe.id)
-    expect(db.select().from(shoppingListRecipes).get()!.recipeId).toBe(recipeId)
+    expect(favs.find((f) => f.memberId === adrien.id)?.recipeId).toBe(recipe.id)
+    expect(favs.find((f) => f.memberId === tata.id)?.recipeId).toBe(copy.id)
+    expect(db.select().from(shoppingListRecipes).get()!.recipeId).toBe(copy.id)
 
-    expect(() => sharing.unlink(famille, recipe.id)).toThrow(BadRequestException)
+    expect(() => sharing.unlink(famille, copy.id)).toThrow(BadRequestException)
+  })
+
+  it('délie depuis un groupe invité : il passe seul sur une copie', () => {
+    const amis = groupsService.createGroup('Amis')
+    const recipe = insertRecipe(db, nous)
+    sharing.send(nous, recipe.id, { targetToken: famille.token, mode: 'share' })
+    sharing.send(nous, recipe.id, { targetToken: amis.token, mode: 'share' })
+
+    const { recipeId } = sharing.unlink(famille, recipe.id)
+    expect(recipeId).not.toBe(recipe.id)
+    expect(titles(famille).map((r) => r.id)).toEqual([recipeId])
+    expect(sharing.links(nous, recipe.id).groups.map((g) => g.name)).toEqual(['Nous deux', 'Amis'])
+    expect(sharing.links(famille, recipeId).groups).toEqual([
+      { id: famille.id, name: 'Famille', isOwner: true },
+    ])
   })
 })

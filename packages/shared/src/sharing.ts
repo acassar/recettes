@@ -7,7 +7,8 @@ import type { GroupDto } from './api.js'
  * - Partager : la même recette apparaît dans un autre groupe (une ligne de
  *   plus dans `recipe_groups`). Une modification se voit partout.
  * - Copier : le groupe cible reçoit une nouvelle recette indépendante.
- * - Délier : le groupe courant garde sa propre copie et quitte le partage.
+ * - Délier : le groupe courant et les autres ne partagent plus la recette ;
+ *   le côté du groupe d'origine garde la recette, l'autre passe sur une copie.
  *
  * Pour agir sur un autre groupe, il faut connaître son lien secret : le front
  * l'envoie dans le corps (`targetToken`), puisqu'il garde les liens des groupes
@@ -68,6 +69,6 @@ export interface RecipeLinksDto {
 }
 
 export interface UnlinkedRecipeDto {
-  /** Nouvelle recette, indépendante, qui remplace l'ancienne dans le groupe courant. */
+  /** Recette du groupe courant après déliaison : la même, ou sa copie (nouvel id). */
   recipeId: string
 }
