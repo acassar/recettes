@@ -47,6 +47,10 @@ export default defineConfig({
         // Polices : seulement l'alphabet latin (français), les autres restent au réseau.
         globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2'],
         cleanupOutdatedCaches: true,
+        // Nouvelle version active tout de suite, sans attendre que toutes les
+        // fenêtres de l'app soient fermées (injectRegister 'script-defer' ne le fait pas).
+        skipWaiting: true,
+        clientsClaim: true,
         // Toutes les routes de l'app (/g/…, /recherche…) servent index.html,
         // sauf l'API qui doit toujours aller au serveur.
         navigateFallback: '/index.html',
