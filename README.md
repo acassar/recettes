@@ -28,9 +28,10 @@ téléphone ou dans le navigateur.
 | `pnpm format`           | Prettier                                                          |
 | `pnpm db:migrate`       | Applique les migrations (aussi fait automatiquement au démarrage) |
 | `pnpm group:create "…"` | Crée un groupe et affiche son lien                                |
+| `pnpm demo:seed`        | Crée un groupe « Démo » rempli de recettes d'exemple              |
 | `pnpm backup`           | Sauvegarde la base et les photos (voir plus bas)                  |
 
-Les commandes `db:migrate`, `group:create` et `backup` utilisent le build de
+Les commandes `db:migrate`, `group:create`, `demo:seed` et `backup` utilisent le build de
 l'API (`pnpm --filter @recettes/api build` d'abord).
 
 ## Architecture
@@ -41,6 +42,7 @@ apps/
     src/db/         schéma, ouverture de la base, migrations au démarrage
     src/groups/     groupes, membres, garde « jeton de groupe »
     src/ingredients/catalogue d'ingrédients
+    src/search/     résumés des recettes du groupe (accueil, recherche)
     src/backup/     sauvegarde à chaud
     src/cli/        scripts : migrate, create-group, backup
     drizzle/        migrations SQL générées (versionnées)
@@ -119,6 +121,14 @@ Règles importantes :
   écrasés.
 - Le vocabulaire des filtres (types de plat, difficultés, tranches de temps,
   étiquettes suggérées) est dans `packages/shared/src/recipes.ts`.
+- **Recherche côté front.** `GET /api/search/recipes` renvoie en une fois le
+  résumé de toutes les recettes du groupe (régime, mois de saison, temps total,
+  ingrédients, étiquettes, auteur, favoris). L'accueil et la recherche filtrent
+  et trient localement avec `searchRecipes()` (`packages/shared/src/search.ts`) :
+  réponse instantanée, compteur « Voir N recettes » en direct. Avec quelques
+  centaines de recettes, ça reste léger ; au-delà, on déplacera le filtrage
+  dans l'API avec les mêmes fonctions. Les filtres tiennent dans l'adresse
+  (`/recherche?q=poireau&regime=vegetarien&saison=maintenant`).
 
 Changer le schéma : modifier `schema.ts`, puis `pnpm --filter @recettes/api
 db:generate` et versionner la migration produite. La CI échoue si une
