@@ -24,7 +24,9 @@ export class ApiError extends Error {
 /** Appelle l'API (`/api/...`) en JSON, avec le jeton du groupe et le membre courant. */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
-  if (init.body !== undefined && !headers.has('content-type')) {
+  // Un FormData (envoi de photo) fixe lui-même son en-tête multipart.
+  const isForm = init.body instanceof FormData
+  if (init.body !== undefined && !isForm && !headers.has('content-type')) {
     headers.set('content-type', 'application/json')
   }
   if (credentials.token) headers.set(GROUP_TOKEN_HEADER, credentials.token)
