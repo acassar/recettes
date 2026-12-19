@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import { useShoppingStore } from '@/stores/shopping'
@@ -14,6 +14,22 @@ const props = defineProps<{ recipeId: string; servings?: number }>()
 const shopping = useShoppingStore()
 const state = ref<'idle' | 'saving' | 'done'>('idle')
 const error = ref<string | null>(null)
+/** Déjà dans la liste (ajoutée ici ou depuis un autre téléphone). */
+const inList = computed(() => shopping.recipeIds.has(props.recipeId))
+
+// Le même bouton peut servir à une autre recette (navigation d'une fiche à l'autre).
+watch(
+  () => props.recipeId,
+  () => {
+    state.value = 'idle'
+    error.value = null
+  },
+)
+
+onMounted(() => {
+  // Pour savoir si la recette y est déjà ; sans réseau, le bouton reste utilisable.
+  if (!shopping.list) shopping.load().catch(() => undefined)
+})
 
 async function add() {
   state.value = 'saving'
@@ -31,8 +47,8 @@ async function add() {
 <template>
   <div class="add-shop">
     <button type="button" class="btn add-shop__btn" :disabled="state === 'saving'" @click="add">
-      <AppIcon :name="state === 'done' ? 'check' : 'cart'" :size="18" />
-      {{ state === 'done' ? 'Dans la liste de courses' : 'Ajouter aux courses' }}
+      <AppIcon :name="inList ? 'check' : 'cart'" :size="18" />
+      {{ inList ? 'Dans la liste de courses' : 'Ajouter aux courses' }}
     </button>
     <p v-if="state === 'done'" class="add-shop__note" role="status">
       Ingrédients ajoutés.

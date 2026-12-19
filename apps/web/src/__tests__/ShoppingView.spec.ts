@@ -170,6 +170,44 @@ describe('Courses', () => {
     }
   })
 
+  it('ne boucle pas quand le serveur coupe juste après la connexion', async () => {
+    vi.useFakeTimers()
+    try {
+      mockFetch((url) => ({ body: url.startsWith('/api/shopping-list') ? list : group }))
+      await mountWithSession(ShoppingView)
+      socket.connect.mockClear()
+      for (let n = 0; n < 3; n++) {
+        socket.fire('disconnect', 'io server disconnect')
+        vi.advanceTimersByTime(1000)
+        socket.fire('connect')
+      }
+      expect(socket.connect).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ne défait que sa coche si l’envoi échoue', async () => {
+    mockFetch((url, init) =>
+      init.method === 'PATCH'
+        ? { status: 500, body: { message: 'Serveur indisponible' } }
+        : { body: url.startsWith('/api/shopping-list') ? list : group },
+    )
+    const wrapper = await mountWithSession(ShoppingView)
+    socket.fire('connect')
+    const creme = wrapper.findAll('.shop__toggle')[1]!
+    await creme.trigger('click')
+    // Pendant l'envoi, Diane décoche le poireau : ce changement doit rester.
+    socket.fire('list', {
+      ...list,
+      items: list.items.map((i) => ({ ...i, checked: false, checkedByMemberId: null })),
+    })
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toBe('Serveur indisponible')
+    const pressed = wrapper.findAll('.shop__toggle').map((b) => b.attributes('aria-pressed'))
+    expect(pressed).toEqual(['false', 'false'])
+  })
+
   it('coupe le temps réel en quittant l’écran', async () => {
     mockFetch((url) => ({ body: url.startsWith('/api/shopping-list') ? list : group }))
     const wrapper = await mountWithSession(ShoppingView)
@@ -185,16 +223,29 @@ describe('Ajouter aux courses', () => {
   })
 
   it('ajoute la recette avec ses parts', async () => {
-    const fetch = mockFetch((url) => ({
-      body: url.startsWith('/api/shopping-list') ? list : group,
+    const added = {
+      ...list,
+      recipes: [...list.recipes, { recipeId: 'r9', title: 'Tarte', servings: 6 }],
+    }
+    const fetch = mockFetch((url, init) => ({
+      body: url.startsWith('/api/shopping-list') ? (init.method === 'POST' ? added : list) : group,
     }))
-    const wrapper = await mountWithSession(AddToShoppingButton, { recipeId: 'r1', servings: 6 })
+    const wrapper = await mountWithSession(AddToShoppingButton, { recipeId: 'r9', servings: 6 })
+    expect(wrapper.find('button').text()).toBe('Ajouter aux courses')
     await wrapper.find('button').trigger('click')
     await flushPromises()
     const [url, init] = fetch.mock.calls.at(-1)!
     expect(url).toBe('/api/shopping-list/recipes')
-    expect(init).toMatchObject({ method: 'POST', body: '{"recipeId":"r1","servings":6}' })
-    expect(wrapper.text()).toContain('Dans la liste de courses')
+    expect(init).toMatchObject({ method: 'POST', body: '{"recipeId":"r9","servings":6}' })
+    expect(wrapper.find('button').text()).toBe('Dans la liste de courses')
     expect(wrapper.text()).toContain('Voir la liste')
+  })
+
+  it('sait qu’une recette est déjà dans la liste', async () => {
+    mockFetch((url) => ({ body: url.startsWith('/api/shopping-list') ? list : group }))
+    const wrapper = await mountWithSession(AddToShoppingButton, { recipeId: 'r1' })
+    expect(wrapper.find('button').text()).toBe('Dans la liste de courses')
+    await (wrapper.setProps as (props: object) => Promise<void>)({ recipeId: 'r2' })
+    expect(wrapper.find('button').text()).toBe('Ajouter aux courses')
   })
 })

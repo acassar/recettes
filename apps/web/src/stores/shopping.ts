@@ -35,8 +35,15 @@ export const useShoppingStore = defineStore('shopping', () => {
     return next
   }
 
+  /**
+   * Réponse HTTP : quand le temps réel est branché, la diffusion (qui suit
+   * l'ordre des écritures) fait foi ; une réponse arrivée en retard pourrait
+   * sinon effacer un changement plus récent d'une autre personne.
+   */
   const send = (path: string, init: RequestInit = {}) =>
-    api<ShoppingListDto>(`/shopping-list${path}`, init).then(setList)
+    api<ShoppingListDto>(`/shopping-list${path}`, init).then((next) =>
+      live.value ? next : setList(next),
+    )
 
   const json = (method: string, body?: unknown): RequestInit => ({
     method,
@@ -44,7 +51,7 @@ export const useShoppingStore = defineStore('shopping', () => {
   })
 
   async function load(): Promise<ShoppingListDto> {
-    return send('')
+    return setList(await api<ShoppingListDto>('/shopping-list'))
   }
 
   /** Ouvre le temps réel (écran Courses ouvert). */
@@ -55,10 +62,7 @@ export const useShoppingStore = defineStore('shopping', () => {
       cb({ token: session.token ?? '', memberId: session.memberId })
     socket = io({ path: SHOPPING_SOCKET_PATH, auth })
     let retried = false
-    socket.on('connect', () => {
-      live.value = true
-      retried = false
-    })
+    socket.on('connect', () => (live.value = true))
     socket.on('disconnect', (reason) => {
       live.value = false
       // Coupé par le serveur (lien changé) : Socket.IO ne réessaie pas seul.
@@ -68,7 +72,12 @@ export const useShoppingStore = defineStore('shopping', () => {
         setTimeout(() => socket?.connect(), 1000)
       }
     })
-    socket.on('list', setList)
+    socket.on('list', (next) => {
+      // Le serveur n'envoie la liste qu'à une connexion acceptée : on peut de
+      // nouveau retenter après une coupure.
+      retried = false
+      setList(next)
+    })
     socket.on('presence', (ids) => (presentMemberIds.value = ids))
   }
 
@@ -82,21 +91,19 @@ export const useShoppingStore = defineStore('shopping', () => {
   /** Coche tout de suite à l'écran, puis enregistre ; revient en arrière si l'envoi échoue. */
   async function toggle(item: ShoppingItemDto): Promise<void> {
     const checked = !item.checked
-    const previous = list.value
-    if (previous) {
+    const patch = (fields: Partial<ShoppingItemDto>) => {
+      if (!list.value) return
       list.value = {
-        ...previous,
-        items: previous.items.map((i) =>
-          i.id === item.id
-            ? { ...i, checked, checkedByMemberId: checked ? session.memberId : null }
-            : i,
-        ),
+        ...list.value,
+        items: list.value.items.map((i) => (i.id === item.id ? { ...i, ...fields } : i)),
       }
     }
+    patch({ checked, checkedByMemberId: checked ? session.memberId : null })
     try {
       await send(`/items/${encodeURIComponent(item.id)}`, json('PATCH', { checked }))
     } catch (error) {
-      if (previous) list.value = previous
+      // On ne défait que cette coche : les changements reçus entre-temps restent.
+      patch({ checked: item.checked, checkedByMemberId: item.checkedByMemberId })
       throw error
     }
   }

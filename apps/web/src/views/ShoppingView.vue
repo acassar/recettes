@@ -25,7 +25,14 @@ const addError = ref<string | null>(null)
 const adding = ref(false)
 const confirmClear = ref(false)
 const shareNote = ref<string | null>(null)
-const hideChecked = ref(localStorage.getItem(HIDE_KEY) === '1')
+function readHideChecked(): boolean {
+  try {
+    return localStorage.getItem(HIDE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+const hideChecked = ref(readHideChecked())
 
 watch(hideChecked, (hide) => {
   try {
