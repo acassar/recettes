@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "db:migrate": "pnpm --filter @recettes/api db:migrate",
     "group:create": "pnpm --filter @recettes/api group:create",
+    "demo:seed": "pnpm --filter @recettes/api demo:seed",
     "backup": "pnpm --filter @recettes/api backup"
   },
   "devDependencies": {

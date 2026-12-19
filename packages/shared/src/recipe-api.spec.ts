@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatQuantity, recipeInputSchema, scaleQuantity } from './recipe-api.js'
+import { formatAmount, recipeInputSchema, scaleForServings } from './recipe-api.js'
 
 describe('recipeInputSchema', () => {
   it('nettoie la saisie du formulaire', () => {
@@ -52,18 +52,18 @@ describe('recipeInputSchema', () => {
 
 describe('portions', () => {
   it('met les quantités à l’échelle et arrondit joliment', () => {
-    expect(scaleQuantity(200, 4, 6)).toBe(300)
-    expect(scaleQuantity(1, 4, 6)).toBe(1.5)
-    expect(scaleQuantity(75, 4, 3)).toBe(56)
-    expect(scaleQuantity(1, 4, 3)).toBe(0.8)
-    expect(scaleQuantity(330, 4, 5)).toBe(415)
+    expect(scaleForServings(200, 4, 6)).toBe(300)
+    expect(scaleForServings(1, 4, 6)).toBe(1.5)
+    expect(scaleForServings(75, 4, 3)).toBe(56)
+    expect(scaleForServings(1, 4, 3)).toBe(0.8)
+    expect(scaleForServings(330, 4, 5)).toBe(415)
   })
 
   it('affiche les quantités à la française', () => {
-    expect(formatQuantity(0.5)).toBe('½')
-    expect(formatQuantity(1.5)).toBe('1 ½')
-    expect(formatQuantity(0.8)).toBe('0,8')
-    expect(formatQuantity(1250)).toMatch(/^1\s250$/)
-    expect(formatQuantity(3)).toBe('3')
+    expect(formatAmount(0.5)).toBe('½')
+    expect(formatAmount(1.5)).toBe('1 ½')
+    expect(formatAmount(0.8)).toBe('0,8')
+    expect(formatAmount(1250)).toMatch(/^1\s250$/)
+    expect(formatAmount(3)).toBe('3')
   })
 })

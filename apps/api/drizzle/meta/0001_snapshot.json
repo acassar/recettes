@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "93732fe2-06e7-461a-9fc4-8a87b53d070b",
+  "id": "204dd365-0bb3-42ff-bd0e-cef205332a8e",
   "prevId": "7a90648a-00e6-41ea-ad5c-db573a8f5173",
   "tables": {
     "favorites": {
@@ -459,87 +459,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "recipe_notes": {
-      "name": "recipe_notes",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "recipe_id": {
-          "name": "recipe_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch('subsec') * 1000)"
-        }
-      },
-      "indexes": {
-        "recipe_notes_recipe_idx": {
-          "name": "recipe_notes_recipe_idx",
-          "columns": [
-            "recipe_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "recipe_notes_recipe_id_recipes_id_fk": {
-          "name": "recipe_notes_recipe_id_recipes_id_fk",
-          "tableFrom": "recipe_notes",
-          "tableTo": "recipes",
-          "columnsFrom": [
-            "recipe_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "recipe_notes_member_id_members_id_fk": {
-          "name": "recipe_notes_member_id_members_id_fk",
-          "tableFrom": "recipe_notes",
-          "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "recipe_tags": {
       "name": "recipe_tags",
       "columns": {
@@ -812,6 +731,80 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "shopping_list_item_recipes": {
+      "name": "shopping_list_item_recipes",
+      "columns": {
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recipe_id": {
+          "name": "recipe_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "shopping_list_item_recipes_recipe_idx": {
+          "name": "shopping_list_item_recipes_recipe_idx",
+          "columns": [
+            "recipe_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "shopping_list_item_recipes_item_id_shopping_list_items_id_fk": {
+          "name": "shopping_list_item_recipes_item_id_shopping_list_items_id_fk",
+          "tableFrom": "shopping_list_item_recipes",
+          "tableTo": "shopping_list_items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "shopping_list_item_recipes_recipe_id_recipes_id_fk": {
+          "name": "shopping_list_item_recipes_recipe_id_recipes_id_fk",
+          "tableFrom": "shopping_list_item_recipes",
+          "tableTo": "recipes",
+          "columnsFrom": [
+            "recipe_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "shopping_list_item_recipes_item_id_recipe_id_pk": {
+          "columns": [
+            "item_id",
+            "recipe_id"
+          ],
+          "name": "shopping_list_item_recipes_item_id_recipe_id_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

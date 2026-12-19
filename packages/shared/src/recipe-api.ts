@@ -8,13 +8,9 @@ import type { Month } from './season.js'
 
 /**
  * Contrat HTTP de la création, de l'édition et de la fiche d'une recette.
- * Les listes (accueil, recherche) ont leur propre contrat dans `search.ts`.
+ * Les listes (accueil, recherche) ont leur propre contrat dans `search.ts`, qui
+ * fournit aussi `recipePhotoUrl()`.
  */
-
-/** Adresse publique d'une photo. Le nom du fichier est aléatoire et change à chaque envoi. */
-export function recipePhotoUrl(photoPath: string | null): string | null {
-  return photoPath ? `/api/photos/${photoPath}` : null
-}
 
 /** Taille maximale d'une photo envoyée (avant compression côté serveur). */
 export const MAX_PHOTO_BYTES = 15 * 1024 * 1024
@@ -186,8 +182,12 @@ export interface TrashedRecipeDto {
   deletedAt: string
 }
 
-/** Quantité mise à l'échelle pour un autre nombre de parts, arrondie joliment. */
-export function scaleQuantity(quantity: number, fromServings: number, toServings: number): number {
+/** Quantité affichée sur la fiche pour un autre nombre de parts, arrondie joliment (la liste de courses garde la valeur exacte : `scaleQuantity`). */
+export function scaleForServings(
+  quantity: number,
+  fromServings: number,
+  toServings: number,
+): number {
   const scaled = (quantity * toServings) / fromServings
   if (scaled >= 100) return Math.round(scaled / 5) * 5
   if (scaled >= 10) return Math.round(scaled)
@@ -195,7 +195,7 @@ export function scaleQuantity(quantity: number, fromServings: number, toServings
 }
 
 /** « 1,5 » plutôt que « 1.5 », et des fractions lisibles pour les petites quantités. */
-export function formatQuantity(quantity: number): string {
+export function formatAmount(quantity: number): string {
   const fractions: Record<string, string> = { '0.25': '¼', '0.5': '½', '0.75': '¾' }
   const whole = Math.floor(quantity)
   const rest = Math.round((quantity - whole) * 100) / 100

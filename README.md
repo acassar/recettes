@@ -28,9 +28,10 @@ téléphone ou dans le navigateur.
 | `pnpm format`           | Prettier                                                          |
 | `pnpm db:migrate`       | Applique les migrations (aussi fait automatiquement au démarrage) |
 | `pnpm group:create "…"` | Crée un groupe et affiche son lien                                |
+| `pnpm demo:seed`        | Crée un groupe « Démo » rempli de recettes d'exemple              |
 | `pnpm backup`           | Sauvegarde la base et les photos (voir plus bas)                  |
 
-Les commandes `db:migrate`, `group:create` et `backup` utilisent le build de
+Les commandes `db:migrate`, `group:create`, `demo:seed` et `backup` utilisent le build de
 l'API (`pnpm --filter @recettes/api build` d'abord).
 
 ## Architecture
@@ -43,6 +44,8 @@ apps/
     src/ingredients/catalogue d'ingrédients
     src/recipes/    création, édition, corbeille, notes de la famille
     src/photos/     compression (sharp → WebP) et service des photos
+    src/search/     résumés des recettes du groupe (accueil, recherche)
+    src/shopping/   liste de courses du groupe, temps réel (Socket.IO)
     src/backup/     sauvegarde à chaud
     src/cli/        scripts : migrate, create-group, backup
     drizzle/        migrations SQL générées (versionnées)
@@ -82,6 +85,13 @@ packages/
 - Les **photos** sont servies sur `/api/photos/<uuid>.webp` sans jeton (une
   balise `<img>` ne peut pas en envoyer) : le nom aléatoire fait office de
   secret, comme le lien du groupe, et change à chaque nouvel envoi.
+- **Plusieurs groupes** : l'appareil retient les liens des groupes ouverts. On
+  crée un groupe depuis l'app (il faut déjà être dans un groupe ; on y est
+  ajouté avec le même prénom), on le renomme, on change son lien
+  (`POST /api/groups/current/token` : l'ancien lien cesse de marcher partout).
+- **Agir sur un autre groupe** (partager ou copier une recette) demande son
+  lien secret : le front l'envoie dans le corps de la requête
+  (`targetToken`), puisqu'il le connaît déjà.
 - Se faire passer pour quelqu'un d'autre est possible et accepté : la personne
   sert à signer les recettes et aux favoris, pas à protéger quoi que ce soit.
   D'où la corbeille (`recipes.deleted_at`) et les sauvegardes.
@@ -109,8 +119,15 @@ Règles importantes :
 
 - **Partager ≠ copier.** Partager une recette avec un autre groupe ajoute une
   ligne dans `recipe_groups` : c'est la même recette, une modification se voit
-  partout (la fiche affichera un picto « liée » avec les autres groupes). Copier
-  crée une nouvelle recette indépendante, avec `copied_from_recipe_id`.
+  partout (la fiche affiche un picto « liée » avec les autres groupes). Copier
+  crée une nouvelle recette indépendante, avec `copied_from_recipe_id`, ses
+  ingrédients, étiquettes et son propre fichier photo. **Délier** une recette
+  partagée sépare le groupe courant des autres : le côté du groupe d'origine
+  garde la recette, l'autre côté passe sur une copie (même auteur, mêmes
+  dates ; favoris et listes de courses suivent). Code :
+  `apps/api/src/sharing/`.
+- Une recette est visible dans un groupe quand une ligne `recipe_groups` les
+  relie : créer une recette ajoute aussi la ligne de son groupe d'origine.
 - **Saison calculée.** Une recette est de saison un mois donné si tous ses
   fruits, légumes et herbes le sont. Les produits disponibles toute l'année
   (oignon, ail, carotte…) et ceux sans saison (épicerie, viande…) ne comptent
@@ -125,6 +142,14 @@ Règles importantes :
   écrasés.
 - Le vocabulaire des filtres (types de plat, difficultés, tranches de temps,
   étiquettes suggérées) est dans `packages/shared/src/recipes.ts`.
+- **Recherche côté front.** `GET /api/search/recipes` renvoie en une fois le
+  résumé de toutes les recettes du groupe (régime, mois de saison, temps total,
+  ingrédients, étiquettes, auteur, favoris). L'accueil et la recherche filtrent
+  et trient localement avec `searchRecipes()` (`packages/shared/src/search.ts`) :
+  réponse instantanée, compteur « Voir N recettes » en direct. Avec quelques
+  centaines de recettes, ça reste léger ; au-delà, on déplacera le filtrage
+  dans l'API avec les mêmes fonctions. Les filtres tiennent dans l'adresse
+  (`/recherche?q=poireau&regime=vegetarien&saison=maintenant`).
 
 Changer le schéma : modifier `schema.ts`, puis `pnpm --filter @recettes/api
 db:generate` et versionner la migration produite. La CI échoue si une
@@ -152,11 +177,37 @@ Le socle est en place ; les prochaines étapes s'y branchent ainsi :
    filtres (vocabulaire déjà dans `@recettes/shared`).
 3. **Groupes** : partager / copier une recette vers un autre groupe, passer d'un
    groupe à l'autre, régénérer un lien, créer un groupe depuis l'app.
-4. **Courses en temps réel** : passerelle WebSocket (`@nestjs/websockets` +
-   Socket.IO) par liste, coches diffusées à toutes les personnes connectées ;
-   `ShoppingView`.
+4. **Courses en temps réel** : API faite (voir « Liste de courses » plus bas) ;
+   reste l'écran `ShoppingView` et le bouton « Ajouter aux courses ».
 5. **Déploiement sur le VPS** : l'API sert le build du front, Docker ou
    systemd, HTTPS, cron de sauvegarde.
+
+## Liste de courses
+
+Chaque groupe a **une liste en cours** (`/api/shopping-list`, derrière
+`GroupTokenGuard`) :
+
+- **Ajouter une recette** (`POST /recipes`, `{ recipeId, servings? }`) : les
+  quantités sont mises à l'échelle des parts voulues ; renvoyer la même recette
+  change ses parts. Les ingrédients facultatifs ne sont pas ajoutés.
+- Un même ingrédient dans la même unité, venant de plusieurs recettes, tient sur
+  **une ligne** (« Oignon · 2 · Gratin, Velouté »). Retirer une recette
+  (`DELETE /recipes/:id`) enlève seulement ce qu'elle apportait (table
+  `shopping_list_item_recipes` : la part de chaque recette dans chaque ligne). Une ligne déjà
+  cochée redevient à acheter si une nouvelle recette en redemande.
+- **Articles libres** (`POST /items`, `{ label }`) : rangés dans le rayon de
+  l'ingrédient du catalogue s'ils portent son nom, sinon dans « Autres ».
+- **Cocher** (`PATCH /items/:id`, `{ checked }`) signe la coche avec la personne
+  courante ; **retirer** une ligne (`DELETE /items/:id`) ; **vider**
+  (`POST /clear`) archive la liste et en commence une nouvelle.
+- **Temps réel** : Socket.IO sur `/api/socket.io`. Le client envoie
+  `auth: { token, memberId }` ; le serveur vérifie le jeton comme le garde, puis
+  envoie `list` (liste complète) à la connexion et après chaque modification,
+  et `presence` (personnes qui ont la liste ouverte). Le canal ne reçoit rien :
+  toutes les modifications passent par HTTP. En production, le proxy HTTPS doit
+  laisser passer les WebSockets sur `/api/socket.io`. Le jeton n'étant vérifié
+  qu'à la connexion, régénérer un lien coupe les connexions ouvertes du groupe
+  (`GroupsService.onTokenRegenerated`).
 
 ## Sauvegardes
 

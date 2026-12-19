@@ -12,7 +12,8 @@
  *                       `copiedFromRecipeId`).
  *  - recipe_ingredients, recipe_tags, tags, favorites, recipe_notes (notes de la
  *    famille).
- *  - shopping_lists, shopping_list_recipes, shopping_list_items : les listes
+ *  - shopping_lists, shopping_list_recipes, shopping_list_items,
+ *    shopping_list_item_recipes : les listes
  *    de courses d'un groupe, cochées à plusieurs en temps réel.
  *
  * Conventions : identifiants UUID (texte), dates en millisecondes (entier),
@@ -279,4 +280,27 @@ export const shoppingListItems = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index('shopping_list_items_list_idx').on(t.listId)],
+)
+
+/**
+ * Part d'une ligne de courses apportée par une recette de la liste. Sert à
+ * afficher « Velouté, Gratin » sous la ligne et à retirer la bonne quantité
+ * quand on enlève une recette. Une ligne sans part est un article libre.
+ */
+export const shoppingListItemRecipes = sqliteTable(
+  'shopping_list_item_recipes',
+  {
+    itemId: text('item_id')
+      .notNull()
+      .references(() => shoppingListItems.id, { onDelete: 'cascade' }),
+    recipeId: text('recipe_id')
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    /** Quantité déjà mise à l'échelle des parts voulues. */
+    quantity: real('quantity'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.itemId, t.recipeId] }),
+    index('shopping_list_item_recipes_recipe_idx').on(t.recipeId),
+  ],
 )
