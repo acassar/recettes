@@ -57,7 +57,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Ouvre un lien de groupe (écran « Qui es-tu ? ») sans encore choisir de personne. */
   async function openGroup(groupToken: string): Promise<GroupDto> {
-    setCredentials(groupToken, null)
+    // Le jeton est dans l'adresse : la session en cours n'est remplacée qu'en cas de succès.
     const loaded = await api<GroupDto>(`/groups/${encodeURIComponent(groupToken)}`)
     token.value = groupToken
     group.value = loaded

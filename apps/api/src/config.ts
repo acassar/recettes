@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 export interface AppConfig {
@@ -14,7 +15,13 @@ export interface AppConfig {
   publicUrl: string
 }
 
+/**
+ * Lit la configuration. Avec l'environnement du processus, un fichier `.env`
+ * du dossier de lancement (`apps/api/.env` avec pnpm) est chargé d'abord ;
+ * les variables déjà exportées gardent la priorité.
+ */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  if (env === process.env && existsSync('.env')) process.loadEnvFile('.env')
   const dataDir = resolve(env.DATA_DIR ?? 'data')
   return {
     port: Number(env.PORT ?? 3000),

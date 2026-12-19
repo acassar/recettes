@@ -195,16 +195,9 @@ export const INGREDIENT_CATALOG: readonly CatalogIngredient[] = [
     'Gruyère râpé',
     'Miel',
   ]),
-  ...pantry('feculent', 'vegan', [
-    'Pâtes',
-    'Riz',
-    'Semoule',
-    'Quinoa',
-    'Boulgour',
-    'Pain',
-    'Pâte brisée',
-    'Pâte feuilletée',
-  ]),
+  ...pantry('feculent', 'vegan', ['Pâtes', 'Riz', 'Semoule', 'Quinoa', 'Boulgour', 'Pain']),
+  // Pâtes du commerce au beurre, chocolat souvent au lait : végétariens par prudence.
+  ...pantry('feculent', 'vegetarien', ['Pâte brisée', 'Pâte feuilletée']),
   ...pantry('legumineuse', 'vegan', [
     'Lentilles vertes',
     'Lentilles corail',
@@ -227,12 +220,12 @@ export const INGREDIENT_CATALOG: readonly CatalogIngredient[] = [
     'Lait de coco',
     'Bouillon de légumes',
     'Levure chimique',
-    'Chocolat noir',
     'Noix',
     'Amandes',
     'Noisettes',
     'Sauce soja',
   ]),
+  ...pantry('epicerie', 'vegetarien', ['Chocolat noir']),
   ...pantry('epice', 'vegan', [
     'Sel',
     'Poivre',

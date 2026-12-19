@@ -170,5 +170,6 @@ remettre `photos/`, relancer.
 
 ## Configuration
 
-Variables de l'API (voir `.env.example`) : `PORT`, `DATA_DIR`, `BACKUP_DIR`,
+Variables de l'API, à exporter ou à mettre dans `apps/api/.env` (modèle :
+`.env.example`) : `PORT`, `DATA_DIR`, `BACKUP_DIR`,
 `BACKUP_KEEP`, `PUBLIC_URL`.

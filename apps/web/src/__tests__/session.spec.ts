@@ -76,4 +76,24 @@ describe('session', () => {
     expect(session.token).toBe('secret')
     expect(session.memberId).toBeNull()
   })
+
+  it('garde la session en cours quand un autre lien échoue', async () => {
+    const fetch = mockFetch((url) =>
+      url.includes('/groups/faux')
+        ? { status: 404, body: { message: 'inconnu' } }
+        : { body: group },
+    )
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ activeToken: 'secret', members: { secret: 'm1' } }),
+    )
+    const session = useSessionStore()
+    await session.restore()
+    await expect(session.openGroup('faux')).rejects.toThrow('inconnu')
+    expect(session.isReady).toBe(true)
+    await api('/ingredients')
+    const headers = new Headers(fetch.mock.calls.at(-1)?.[1]?.headers)
+    expect(headers.get('x-group-token')).toBe('secret')
+    expect(headers.get('x-member-id')).toBe('m1')
+  })
 })
