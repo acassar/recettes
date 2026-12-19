@@ -48,19 +48,19 @@ describe('Liste de courses (e2e)', () => {
   let db: Db
   let token: string
   let groupId: string
-  let adrien: string
-  let diane: string
+  let alice: string
+  let bruno: string
   let velouteId: string
   let gratinId: string
 
   beforeEach(async () => {
     db = openReadyDatabase(':memory:')
     const groups = new GroupsService(db)
-    const group = groups.createGroup('Nous deux')
+    const group = groups.createGroup('Maison')
     token = group.token
     groupId = group.id
-    adrien = groups.addMember(group, 'Adrien').id
-    diane = groups.addMember(group, 'Diane').id
+    alice = groups.addMember(group, 'Alice').id
+    bruno = groups.addMember(group, 'Bruno').id
     velouteId = createRecipe(db, groupId, 'Velouté de potimarron', 4, [
       ['Potimarron', 1, 'kg'],
       ['Oignon', 1, null],
@@ -87,7 +87,7 @@ describe('Liste de courses (e2e)', () => {
     await app.close()
   })
 
-  const call = (memberId = adrien) => {
+  const call = (memberId = alice) => {
     const server = app.getHttpServer()
     const auth = <T extends request.Test>(r: T) =>
       r.set('X-Group-Token', token).set('X-Member-Id', memberId)
@@ -160,8 +160,8 @@ describe('Liste de courses (e2e)', () => {
   })
 
   it('refuse une recette d’un autre groupe ou à la corbeille', async () => {
-    const other = new GroupsService(db).createGroup('Famille')
-    const foreign = createRecipe(db, other.id, 'Tarte de mamie', 6, [['Pomme', 6, null]])
+    const other = new GroupsService(db).createGroup('Club')
+    const foreign = createRecipe(db, other.id, 'Tarte de chloe', 6, [['Pomme', 6, null]])
     await call().post('/recipes').send({ recipeId: foreign }).expect(404)
     db.update(recipes).set({ deletedAt: new Date() }).where(eq(recipes.id, velouteId)).run()
     await call().post('/recipes').send({ recipeId: velouteId }).expect(404)
@@ -183,8 +183,8 @@ describe('Liste de courses (e2e)', () => {
     const list = (await call().get('').expect(200)).body as ShoppingListDto
     const poireau = item(list, 'Poireau')
 
-    const checked = await call(diane).patch(`/items/${poireau.id}`).send({ checked: true })
-    expect(item(checked.body, 'Poireau')).toMatchObject({ checked: true, checkedByMemberId: diane })
+    const checked = await call(bruno).patch(`/items/${poireau.id}`).send({ checked: true })
+    expect(item(checked.body, 'Poireau')).toMatchObject({ checked: true, checkedByMemberId: bruno })
     expect(item(checked.body, 'Poireau').checkedAt).not.toBeNull()
 
     const unchecked = await call().patch(`/items/${poireau.id}`).send({ checked: false })
@@ -264,30 +264,30 @@ describe('Liste de courses (e2e)', () => {
 
     it('envoie la liste à la connexion et diffuse les coches à tout le groupe', async () => {
       await call().post('/recipes').send({ recipeId: gratinId }).expect(200)
-      const phone = connect({ token, memberId: diane })
+      const phone = connect({ token, memberId: bruno })
       const first = await next<ShoppingListDto>(phone, 'list')
       expect(first.items.length).toBeGreaterThan(0)
 
       const poireau = item(first, 'Poireau')
       const update = next<ShoppingListDto>(phone, 'list', (l) => item(l, 'Poireau').checked)
-      await call(adrien).patch(`/items/${poireau.id}`).send({ checked: true }).expect(200)
-      expect(item(await update, 'Poireau').checkedByMemberId).toBe(adrien)
+      await call(alice).patch(`/items/${poireau.id}`).send({ checked: true }).expect(200)
+      expect(item(await update, 'Poireau').checkedByMemberId).toBe(alice)
     })
 
     it('indique qui a la liste ouverte', async () => {
-      const a = connect({ token, memberId: adrien })
+      const a = connect({ token, memberId: alice })
       await next(a, 'list')
       const both = next<string[]>(a, 'presence', (ids) => ids.length === 2)
-      const d = connect({ token, memberId: diane })
-      expect((await both).sort()).toEqual([adrien, diane].sort())
+      const d = connect({ token, memberId: bruno })
+      expect((await both).sort()).toEqual([alice, bruno].sort())
 
       const alone = next<string[]>(a, 'presence', (ids) => ids.length === 1)
       d.disconnect()
-      expect(await alone).toEqual([adrien])
+      expect(await alone).toEqual([alice])
     })
 
     it('coupe les connexions du groupe quand son lien change', async () => {
-      const socket = connect({ token, memberId: adrien })
+      const socket = connect({ token, memberId: alice })
       await next(socket, 'list')
       const closed = next(socket, 'disconnect')
       await request(app.getHttpServer())

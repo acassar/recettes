@@ -65,8 +65,8 @@ describe('Recherche (e2e)', () => {
       diet: 'vegetarien',
       totalMinutes: 50,
       course: 'plat',
-      createdByMemberId: id('Diane'),
-      favoritedBy: [id('Adrien')],
+      createdByMemberId: id('Bruno'),
+      favoritedBy: [id('Alice')],
       tags: ['Réconfort'],
       photoUrl: null,
     })
@@ -77,7 +77,7 @@ describe('Recherche (e2e)', () => {
     const pates = all.find((r) => r.title === 'Pâtes au pesto')
     expect(pates?.seasonMonths).toEqual([5, 6, 7, 8, 9]) // le basilic
 
-    const potAuFeu = all.find((r) => r.title === 'Pot-au-feu de Mamie')
+    const potAuFeu = all.find((r) => r.title === 'Pot-au-feu de Chloé')
     expect(potAuFeu?.diet).toBe('viande')
 
     const mousse = all.find((r) => r.title === 'Mousse au chocolat')

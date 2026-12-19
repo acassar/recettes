@@ -1,6 +1,6 @@
 /**
- * `pnpm group:create "Nous deux"` : crée un groupe et affiche son lien secret.
- * Sert à créer le tout premier groupe ; les suivants se créent depuis l'app.
+ * `pnpm group:create "Mon groupe"` : crée un groupe et affiche son lien secret.
+ * Rarement utile : l'accueil de l'app permet aussi de créer un groupe.
  */
 import { loadConfig } from '../config.js'
 import { openReadyDatabase } from '../db/database.js'

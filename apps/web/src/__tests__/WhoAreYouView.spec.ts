@@ -24,14 +24,14 @@ describe('Qui es-tu ?', () => {
   it('liste les personnes du groupe et entre dans l’app au clic', async () => {
     mockFetch((url) => (url === '/api/ingredients' ? { body: [] } : { body: group }))
     const { wrapper, router } = await mountView()
-    expect(wrapper.text()).toContain('Nous deux')
+    expect(wrapper.text()).toContain('Maison')
     const buttons = wrapper.findAll('.who__member')
     const names = buttons.map((b) => b.find('.who__name').text())
-    expect(names).toEqual(['Adrien', 'Diane'])
+    expect(names).toEqual(['Alice', 'Bruno'])
 
     await buttons[1]!.trigger('click')
     await flushPromises()
-    expect(useSessionStore().member?.name).toBe('Diane')
+    expect(useSessionStore().member?.name).toBe('Bruno')
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
   })
 
