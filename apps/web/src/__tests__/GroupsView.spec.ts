@@ -13,7 +13,7 @@ async function mountView() {
     JSON.stringify({
       activeToken: 'secret',
       members: { secret: 'm1' },
-      groups: { secret: { id: 'g1', name: 'Nous deux' }, fam: { id: 'g2', name: 'Famille' } },
+      groups: { secret: { id: 'g1', name: 'Maison' }, club: { id: 'g2', name: 'Club' } },
     }),
   )
   await useSessionStore().restore()
@@ -34,19 +34,19 @@ describe('Groupes', () => {
     mockFetch(() => ({ body: group }))
     const { wrapper } = await mountView()
     const cards = wrapper.findAll('.groups__card')
-    expect(cards.map((c) => c.find('.groups__name').text())).toEqual(['Famille', 'Nous deux'])
+    expect(cards.map((c) => c.find('.groups__name').text())).toEqual(['Club', 'Maison'])
     expect(cards[1]!.find('.groups__tag').text()).toBe('Groupe actuel')
-    expect(cards[1]!.find('.groups__meta').text()).toBe('Adrien, Diane')
+    expect(cards[1]!.find('.groups__meta').text()).toBe('Alice, Bruno')
   })
 
   it('ouvre un autre groupe et demande qui on est', async () => {
     mockFetch((url) => ({
-      body: url.includes('/groups/fam') ? { id: 'g2', name: 'Famille', members: [] } : group,
+      body: url.includes('/groups/club') ? { id: 'g2', name: 'Club', members: [] } : group,
     }))
     const { wrapper, router } = await mountView()
     await wrapper.find('.groups__pick').trigger('click')
     await flushPromises()
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/g/fam'))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/g/club'))
   })
 
   it('crée un groupe', async () => {

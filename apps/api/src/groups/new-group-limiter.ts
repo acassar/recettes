@@ -10,7 +10,7 @@ const DAY = 24 * HOUR
  * d'écriture ouverte à tous : quelques groupes par adresse IP et par heure, et
  * un plafond pour tout le serveur par jour, pour qu'un robot ne remplisse pas
  * la base. Les compteurs sont en mémoire : un redémarrage les remet à zéro,
- * ce qui suffit pour une app familiale sur un seul serveur.
+ * ce qui suffit pour une petite app sur un seul serveur.
  */
 @Injectable()
 export class NewGroupLimiter {
@@ -26,7 +26,7 @@ export class NewGroupLimiter {
     const { newGroupsPerIpPerHour: perIp, newGroupsPerDay: perDay } = this.config
     if (perIp <= 0 || perDay <= 0) {
       throw new HttpException(
-        'La création de groupe est désactivée ici. Demande le lien de ton groupe à ta famille.',
+        'La création de groupe est désactivée ici. Demande le lien à quelqu’un du groupe.',
         HttpStatus.FORBIDDEN,
       )
     }

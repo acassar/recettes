@@ -48,8 +48,8 @@ const gratin = recipe({
   seasonMonths: [9, 10, 11, 12, 1, 2, 3, 4],
   totalMinutes: 50,
   ingredients: [ing('poireau', 'Poireau'), ing('comte', 'Comté'), ing('lardons', 'Lardons', true)],
-  createdByMemberId: 'diane',
-  favoritedBy: ['adrien'],
+  createdByMemberId: 'bruno',
+  favoritedBy: ['alice'],
   tags: ['Réconfort'],
   createdAt: '2026-12-03T10:00:00.000Z',
 })
@@ -62,20 +62,20 @@ const tarte = recipe({
   totalMinutes: 90,
   difficulty: 'moyen',
   ingredients: [ing('fraise', 'Fraise'), ing('oeuf', 'Œuf')],
-  createdByMemberId: 'adrien',
+  createdByMemberId: 'alice',
   tags: ['Pour recevoir'],
   createdAt: '2026-12-05T10:00:00.000Z',
 })
 const potAuFeu = recipe({
   id: 'pot',
-  title: 'Pot-au-feu de Mamie',
+  title: 'Pot-au-feu de Chloé',
   diet: 'viande',
   seasonMonths: [10, 11, 12, 1, 2, 3],
   totalMinutes: 210,
   difficulty: null,
   ingredients: [ing('boeuf', 'Bœuf'), ing('poireau', 'Poireau'), ing('navet', 'Navet')],
-  createdByMemberId: 'mamie',
-  favoritedBy: ['diane', 'adrien'],
+  createdByMemberId: 'chloe',
+  favoritedBy: ['bruno', 'alice'],
   description: 'Le plat du dimanche, avec beaucoup de légumes.',
   createdAt: '2026-11-20T10:00:00.000Z',
 })
@@ -195,11 +195,11 @@ describe('filtres', () => {
 
   it('étiquettes, ajoutée par, favoris', () => {
     expect(ids(searchRecipes(all, filters({ tags: ['réconfort'] }), 12))).toEqual(['gratin'])
-    expect(ids(searchRecipes(all, filters({ addedBy: ['adrien', 'mamie'] }), 12))).toEqual([
+    expect(ids(searchRecipes(all, filters({ addedBy: ['alice', 'chloe'] }), 12))).toEqual([
       'pot',
       'tarte',
     ])
-    expect(ids(searchRecipes(all, filters({ favoriteOf: ['adrien'] }), 12))).toEqual([
+    expect(ids(searchRecipes(all, filters({ favoriteOf: ['alice'] }), 12))).toEqual([
       'gratin',
       'pot',
     ])

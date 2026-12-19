@@ -8,8 +8,8 @@ import { ApiError, api, setCredentials } from '@/api/client'
  * ouvert et la personne choisie dans « Qui es-tu ? ».
  *
  * Le stockage garde, pour chaque groupe ouvert sur l'appareil, son nom et la
- * personne choisie : on passe d'un groupe à l'autre (« Nous deux » ↔
- * « Famille ») sans redemander le lien.
+ * personne choisie : on passe d'un groupe à l'autre (« Maison » ↔
+ * « Club ») sans redemander le lien.
  */
 export const STORAGE_KEY = 'recettes.session.v1'
 

@@ -17,22 +17,22 @@ describe('GroupsService', () => {
   })
 
   it('retrouve un groupe par son lien', () => {
-    const group = service.createGroup('  Nous deux ')
-    expect(group.name).toBe('Nous deux')
+    const group = service.createGroup('  Maison ')
+    expect(group.name).toBe('Maison')
     expect(service.getByToken(group.token).id).toBe(group.id)
     expect(() => service.getByToken('inconnu')).toThrow(NotFoundException)
   })
 
   it('ajoute des personnes avec des couleurs différentes', () => {
-    const group = service.createGroup('Nous deux')
-    const adrien = service.addMember(group, 'Adrien')
-    const diane = service.addMember(group, 'Diane')
-    expect([adrien.color, diane.color]).toEqual([MEMBER_COLORS[0], MEMBER_COLORS[1]])
-    expect(service.toDto(group).members.map((m) => m.name)).toEqual(['Adrien', 'Diane'])
+    const group = service.createGroup('Maison')
+    const alice = service.addMember(group, 'Alice')
+    const bruno = service.addMember(group, 'Bruno')
+    expect([alice.color, bruno.color]).toEqual([MEMBER_COLORS[0], MEMBER_COLORS[1]])
+    expect(service.toDto(group).members.map((m) => m.name)).toEqual(['Alice', 'Bruno'])
   })
 
   it('refuse un prénom déjà pris, sans tenir compte de la casse', () => {
-    const group = service.createGroup('Famille')
+    const group = service.createGroup('Club')
     service.addMember(group, 'Élodie')
     expect(() => service.addMember(group, 'élodie')).toThrow(ConflictException)
   })
@@ -40,25 +40,25 @@ describe('GroupsService', () => {
   it('ne reconnaît un membre que dans son groupe', () => {
     const a = service.createGroup('A')
     const b = service.createGroup('B')
-    const m = service.addMember(a, 'Adrien')
-    expect(service.findMember(a.id, m.id)?.name).toBe('Adrien')
+    const m = service.addMember(a, 'Alice')
+    expect(service.findMember(a.id, m.id)?.name).toBe('Alice')
     expect(service.findMember(b.id, m.id)).toBeUndefined()
   })
 
   it('crée un groupe depuis l’app avec la personne qui le crée', () => {
-    const nous = service.createGroup('Nous deux')
-    const adrien = service.findMember(nous.id, service.addMember(nous, 'Adrien').id)
-    const { group, memberId } = service.createGroupFrom('Famille', adrien)
-    expect(service.toDto(group).members).toMatchObject([{ id: memberId, name: 'Adrien' }])
+    const nous = service.createGroup('Maison')
+    const alice = service.findMember(nous.id, service.addMember(nous, 'Alice').id)
+    const { group, memberId } = service.createGroupFrom('Club', alice)
+    expect(service.toDto(group).members).toMatchObject([{ id: memberId, name: 'Alice' }])
     expect(service.createGroupFrom('Amis').memberId).toBeNull()
   })
 
   it('renomme un groupe et change son lien', () => {
     const group = service.createGroup('Nous')
-    expect(service.rename(group, ' Nous deux ').name).toBe('Nous deux')
+    expect(service.rename(group, ' Maison ').name).toBe('Maison')
     const renewed = service.regenerateToken(group)
     expect(renewed.token).not.toBe(group.token)
     expect(service.findByToken(group.token)).toBeUndefined()
-    expect(service.getByToken(renewed.token).name).toBe('Nous deux')
+    expect(service.getByToken(renewed.token).name).toBe('Maison')
   })
 })

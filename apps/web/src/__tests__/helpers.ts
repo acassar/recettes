@@ -19,10 +19,10 @@ export function mockFetch(route: Route) {
 
 export const group = {
   id: 'g1',
-  name: 'Nous deux',
+  name: 'Maison',
   members: [
-    { id: 'm1', name: 'Adrien', color: '#2F5D3A', createdAt: '2026-12-19T10:00:00.000Z' },
-    { id: 'm2', name: 'Diane', color: '#C8472A', createdAt: '2026-12-19T10:01:00.000Z' },
+    { id: 'm1', name: 'Alice', color: '#2F5D3A', createdAt: '2026-12-19T10:00:00.000Z' },
+    { id: 'm2', name: 'Bruno', color: '#C8472A', createdAt: '2026-12-19T10:01:00.000Z' },
   ],
 }
 
@@ -86,7 +86,7 @@ export function sampleRecipes(): RecipeSummaryDto[] {
   ]
 }
 
-/** Session complète : groupe ouvert et personne choisie (Adrien). */
+/** Session complète : groupe ouvert et personne choisie (Alice). */
 export function setReadySession(): void {
   localStorage.setItem(
     STORAGE_KEY,

@@ -1,6 +1,6 @@
 # Recettes
 
-Nos recettes préférées, à partager en famille. Une app pensée d'abord pour le
+Nos recettes préférées, à partager avec ses proches. Une app pensée d'abord pour le
 téléphone, sans compte : on ouvre le lien de son groupe et on dit qui on est.
 
 ## Démarrer
@@ -43,7 +43,7 @@ apps/
     src/db/         schéma, ouverture de la base, migrations au démarrage
     src/groups/     groupes, membres, garde « jeton de groupe »
     src/ingredients/catalogue d'ingrédients
-    src/recipes/    création, édition, corbeille, notes de la famille
+    src/recipes/    création, édition, corbeille, notes du groupe
     src/photos/     compression (sharp → WebP) et service des photos
     src/search/     résumés des recettes du groupe (accueil, recherche)
     src/shopping/   liste de courses du groupe, temps réel (Socket.IO)
@@ -120,7 +120,7 @@ Détail et commentaires dans [`apps/api/src/db/schema.ts`](apps/api/src/db/schem
 | `recipe_ingredients`    | quantité, unité, précision, sous-partie, facultatif                             |
 | `tags`, `recipe_tags`   | étiquettes libres (« Batch cooking », « Sans four »…)                           |
 | `favorites`             | favoris par personne                                                            |
-| `recipe_notes`          | notes de la famille sur une recette (astuce, variante), signées                 |
+| `recipe_notes`          | notes du groupe sur une recette (astuce, variante), signées                     |
 | `shopping_lists`        | listes de courses d'un groupe                                                   |
 | `shopping_list_recipes` | recettes ajoutées à une liste, avec le nombre de parts voulu                    |
 | `shopping_list_items`   | lignes de la liste : cochée, par qui, quand ; rayon pour le tri                 |
@@ -148,7 +148,7 @@ Règles importantes :
   `recipeDiet()`.
 - **Calendrier France métropolitaine** : `packages/shared/src/ingredients.ts`
   (≈160 ingrédients). Il est inséré au démarrage de l'API s'il manque des
-  lignes ; les ingrédients ajoutés ou modifiés par la famille ne sont jamais
+  lignes ; les ingrédients ajoutés ou modifiés par les groupes ne sont jamais
   écrasés.
 - Le vocabulaire des filtres (types de plat, difficultés, tranches de temps,
   étiquettes suggérées) est dans `packages/shared/src/recipes.ts`.
@@ -187,7 +187,7 @@ recette), plus groupes et courses. Couleurs et typo reprises dans
 Le socle est en place ; les prochaines étapes s'y branchent ainsi :
 
 1. **Recettes et photos** : module `recipes` dans l'API (création, édition,
-   corbeille, notes de la famille), photo compressée en WebP (1600 px, sans
+   corbeille, notes du groupe), photo compressée en WebP (1600 px, sans
    métadonnées) dans `DATA_DIR/photos` ; formulaire et fiche recette côté
    front (`AddRecipeView`, `RecipeView`).
 2. **Accueil saison, recherche, filtres** : remplacer le bloc d'attente de
@@ -264,7 +264,7 @@ s'appliquent toutes seules au démarrage de l'API.
 
 ### 1. DNS
 
-Chez le registrar de `adrien-cassar.fr`, dans la zone DNS :
+Chez le registrar de ton domaine (ici `example.fr`), dans la zone DNS :
 
 | Nom (sous-domaine) | Type   | Valeur                              | TTL  |
 | ------------------ | ------ | ----------------------------------- | ---- |
@@ -272,7 +272,7 @@ Chez le registrar de `adrien-cassar.fr`, dans la zone DNS :
 | `recettes`         | `AAAA` | adresse IPv6 du VPS (s'il en a une) | 3600 |
 
 `curl -4 ifconfig.me` et `curl -6 ifconfig.me` sur le VPS donnent ses adresses.
-Vérifier ensuite depuis n'importe où : `dig +short recettes.adrien-cassar.fr`
+Vérifier ensuite depuis n'importe où : `dig +short recettes.example.fr`
 doit renvoyer l'adresse du VPS. Ne mets l'`AAAA` que si le VPS répond vraiment
 en IPv6 : Let's Encrypt l'essaie en premier.
 
@@ -299,7 +299,7 @@ déploiement SSH au dépôt et clone en `git@github.com:acassar/recettes.git`.
 
 ```bash
 cd /srv/recettes/deploy
-cp .env.example .env              # DOMAIN=recettes.adrien-cassar.fr par défaut
+cp .env.example .env              # puis mets ton domaine dans DOMAIN
 docker compose up -d --build      # premier build : quelques minutes
 docker compose ps                 # api « healthy », web et backup « Up »
 docker compose logs -f web        # « certificate obtained successfully » pour le domaine
@@ -362,7 +362,7 @@ HTTP_PORT=127.0.0.1:8080
 HTTPS_PORT=127.0.0.1:8443
 ```
 
-Puis, côté proxy existant, relayer `recettes.adrien-cassar.fr` vers
+Puis, côté proxy existant, relayer `recettes.example.fr` vers
 `http://127.0.0.1:8080` en laissant passer les WebSockets. Avec nginx :
 
 ```nginx

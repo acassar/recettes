@@ -23,7 +23,7 @@ onMounted(async () => {
   } catch (error) {
     loadError.value =
       error instanceof ApiError && error.status === 404
-        ? 'Ce lien ne fonctionne pas, ou il a été changé. Redemande le lien du groupe à ta famille.'
+        ? 'Ce lien ne fonctionne pas, ou il a été changé. Redemande le lien à quelqu’un du groupe.'
         : error instanceof Error
           ? error.message
           : 'Une erreur est survenue.'
