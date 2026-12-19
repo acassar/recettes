@@ -25,11 +25,15 @@ export const vDragScroll: Directive<HTMLElement> = {
     let suppressClick = false
 
     const onMouseMove = (e: MouseEvent) => {
+      // Bouton relâché sans mouseup reçu (Alt-Tab, menu contextuel…).
+      if ((e.buttons & 1) === 0) return stop()
       const dx = e.clientX - startX
       if (!dragged && Math.abs(dx) < DRAG_THRESHOLD) return
       if (!dragged) {
         dragged = true
         el.classList.add('is-dragging')
+        // Une sélection de texte a pu démarrer avant le seuil : on l'efface.
+        window.getSelection()?.removeAllRanges()
       }
       e.preventDefault()
       el.scrollLeft = startScroll - dx
@@ -38,6 +42,7 @@ export const vDragScroll: Directive<HTMLElement> = {
     const stop = () => {
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('mouseup', stop)
+      window.removeEventListener('blur', stop)
       el.classList.remove('is-dragging')
       if (dragged) {
         suppressClick = true
@@ -55,6 +60,7 @@ export const vDragScroll: Directive<HTMLElement> = {
       dragged = false
       window.addEventListener('mousemove', onMouseMove)
       window.addEventListener('mouseup', stop)
+      window.addEventListener('blur', stop)
     }
 
     const onClickCapture = (e: MouseEvent) => {

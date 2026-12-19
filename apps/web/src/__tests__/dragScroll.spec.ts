@@ -16,8 +16,8 @@ function mountList(onClick: () => void) {
   return { wrapper, ul, button: wrapper.get('button').element }
 }
 
-const mouse = (target: EventTarget, type: string, clientX: number) =>
-  target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX }))
+const mouse = (target: EventTarget, type: string, clientX: number, buttons = 1) =>
+  target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, buttons }))
 
 describe('v-drag-scroll', () => {
   it('fait défiler la liste quand on la glisse à la souris', () => {
@@ -47,6 +47,19 @@ describe('v-drag-scroll', () => {
     mouse(button, 'click', 202)
     expect(onClick).toHaveBeenCalledOnce()
     expect(ul.scrollLeft).toBe(0)
+    wrapper.unmount()
+  })
+
+  it('arrête de suivre la souris si le bouton a été relâché hors de la page', () => {
+    const { wrapper, ul, button } = mountList(() => {})
+    ul.scrollLeft = 100
+
+    mouse(button, 'mousedown', 200)
+    mouse(window, 'mousemove', 150)
+    mouse(window, 'mousemove', 100, 0)
+    mouse(window, 'mousemove', 50)
+    expect(ul.scrollLeft).toBe(150)
+    expect(ul.classList.contains('is-dragging')).toBe(false)
     wrapper.unmount()
   })
 })
