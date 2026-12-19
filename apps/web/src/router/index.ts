@@ -29,7 +29,7 @@ export const routes: RouteRecordRaw[] = [
     children: [
       { path: '', name: 'home', component: () => import('@/views/HomeView.vue') },
       { path: 'recherche', name: 'search', component: () => import('@/views/SearchView.vue') },
-      { path: 'ajouter', name: 'add', component: () => import('@/views/AddRecipeView.vue') },
+      { path: 'ajouter', name: 'add', component: () => import('@/views/RecipeFormView.vue') },
       { path: 'courses', name: 'shopping', component: () => import('@/views/ShoppingView.vue') },
       { path: 'favoris', name: 'favorites', component: () => import('@/views/FavoritesView.vue') },
       { path: 'groupes', name: 'groups', component: () => import('@/views/GroupsView.vue') },
@@ -39,6 +39,13 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/RecipeView.vue'),
         props: true,
       },
+      {
+        path: 'recettes/:id/modifier',
+        name: 'edit',
+        component: () => import('@/views/RecipeFormView.vue'),
+        props: true,
+      },
+      { path: 'corbeille', name: 'trash', component: () => import('@/views/TrashView.vue') },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/' },
