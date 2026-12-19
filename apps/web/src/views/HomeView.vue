@@ -49,7 +49,10 @@ async function switchPerson() {
     <header class="home__top">
       <div class="home__hello">
         <span class="muted">Bonjour {{ session.member?.name }}</span>
-        <span class="home__group">Groupe « {{ session.group?.name }} »</span>
+        <RouterLink to="/groupes" class="home__group">
+          Groupe « {{ session.group?.name }} »
+          <AppIcon name="chevron-down" :size="16" />
+        </RouterLink>
       </div>
       <button
         v-if="session.member"
@@ -107,6 +110,10 @@ async function switchPerson() {
 }
 
 .home__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
   font-family: var(--font-title);
   font-size: 15px;
   font-weight: 600;
