@@ -94,7 +94,13 @@ packages/
   tout le serveur (`NEW_GROUPS_PER_DAY`) ; `0` coupe la création sans lien.
   L'adresse IP vient de `X-Forwarded-For` posé par Caddy (`trust proxy` limité
   aux réseaux privés). Derrière un second proxy, tout le monde partage
-  l'adresse de ce proxy : la limite par IP devient une limite commune.
+  l'adresse de ce proxy : la limite par IP devient une limite commune. Une
+  adresse IPv6 compte pour tout son bloc /64. Quelqu'un qui dispose de
+  plusieurs adresses peut épuiser le plafond du jour : la création depuis
+  l'accueil est alors refusée jusqu'au lendemain (ou au redémarrage de l'API),
+  sans gêner les groupes existants ni la création depuis l'écran Groupes.
+  En développement, le proxy Vite transmet tel quel un `X-Forwarded-For`
+  envoyé par le client : la limite par IP ne vaut que derrière Caddy.
 - **Plusieurs groupes** : l'appareil retient les liens des groupes ouverts. On
   crée un groupe depuis l'app (il faut déjà être dans un groupe ; on y est
   ajouté avec le même prénom), on le renomme, on change son lien

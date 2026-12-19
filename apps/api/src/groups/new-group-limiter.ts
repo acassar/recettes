@@ -32,20 +32,42 @@ export class NewGroupLimiter {
     }
     const now = this.now()
     this.all = this.all.filter((t) => now - t < DAY)
-    const mine = (this.byIp.get(ip) ?? []).filter((t) => now - t < HOUR)
+    // Ménage à chaque appel : on ne garde que les adresses ayant créé un groupe
+    // dans l'heure, donc au plus `perDay` entrées, même sous un flot de refus.
+    for (const [key, times] of this.byIp) {
+      const recent = times.filter((t) => now - t < HOUR)
+      if (recent.length) this.byIp.set(key, recent)
+      else this.byIp.delete(key)
+    }
+    const key = clientKey(ip)
+    const mine = this.byIp.get(key) ?? []
     if (mine.length >= perIp || this.all.length >= perDay) {
-      this.byIp.set(ip, mine)
       throw new HttpException(
         'Trop de groupes créés depuis peu. Réessaie un peu plus tard.',
         HttpStatus.TOO_MANY_REQUESTS,
       )
     }
-    mine.push(now)
+    this.byIp.set(key, [...mine, now])
     this.all.push(now)
-    this.byIp.set(ip, mine)
-    // Ménage : on oublie les adresses sans création récente.
-    for (const [key, times] of this.byIp) {
-      if (times.every((t) => now - t >= HOUR)) this.byIp.delete(key)
-    }
   }
+}
+
+/**
+ * Clé de limite d'une adresse. Une box ou un serveur reçoit souvent tout un
+ * bloc IPv6 /64 : on compte par bloc, sinon changer d'adresse suffirait.
+ */
+export function clientKey(ip: string): string {
+  const v4 = /^(?:::ffff:)?(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)
+  if (v4) return v4[1]!
+  if (!ip.includes(':')) return ip
+  const [head = '', tail = ''] = ip.toLowerCase().split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const groups = ip.includes('::')
+    ? [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right]
+    : left
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, ''))
+    .join(':')}::/64`
 }

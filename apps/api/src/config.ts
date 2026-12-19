@@ -41,7 +41,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     backupKeep: Number(env.BACKUP_KEEP ?? 14),
     backupAt: env.BACKUP_AT ?? '03:30',
     publicUrl: (env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
-    newGroupsPerIpPerHour: Number(env.NEW_GROUPS_PER_IP_PER_HOUR ?? 3),
-    newGroupsPerDay: Number(env.NEW_GROUPS_PER_DAY ?? 20),
+    newGroupsPerIpPerHour: count(env, 'NEW_GROUPS_PER_IP_PER_HOUR', 3),
+    newGroupsPerDay: count(env, 'NEW_GROUPS_PER_DAY', 20),
   }
+}
+
+/** Entier positif ou nul ; une valeur vide garde le défaut, une valeur invalide arrête le démarrage. */
+function count(env: NodeJS.ProcessEnv, key: string, fallback: number): number {
+  const raw = env[key]?.trim()
+  if (!raw) return fallback
+  if (!/^\d+$/.test(raw)) throw new Error(`${key} doit être un nombre entier (reçu « ${raw} »).`)
+  return Number(raw)
 }

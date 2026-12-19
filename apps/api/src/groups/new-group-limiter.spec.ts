@@ -1,6 +1,6 @@
 import { HttpException } from '@nestjs/common'
 import { loadConfig } from '../config.js'
-import { NewGroupLimiter } from './new-group-limiter.js'
+import { NewGroupLimiter, clientKey } from './new-group-limiter.js'
 
 function limiter(perIp: number, perDay: number) {
   const l = new NewGroupLimiter({
@@ -55,5 +55,22 @@ describe('NewGroupLimiter', () => {
   it('0 désactive la création sans lien', () => {
     expect(statusOf(() => limiter(0, 20).l.take('a'))).toBe(403)
     expect(statusOf(() => limiter(3, 0).l.take('a'))).toBe(403)
+  })
+
+  it('compte les adresses IPv6 par bloc /64', () => {
+    expect(clientKey('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64')
+    expect(clientKey('2001:0db8:0001:0002:ffff:1:2:3')).toBe('2001:db8:1:2::/64')
+    expect(clientKey('2001:db8::1')).toBe('2001:db8:0:0::/64')
+    expect(clientKey('::ffff:192.0.2.7')).toBe('192.0.2.7')
+    const { l } = limiter(1, 100)
+    l.take('2001:db8:1:2::1')
+    expect(statusOf(() => l.take('2001:db8:1:2::99'))).toBe(429)
+  })
+
+  it('ne garde pas en mémoire les adresses refusées', () => {
+    const { l } = limiter(5, 1)
+    l.take('a')
+    for (let i = 0; i < 50; i++) statusOf(() => l.take(`ip-${i}`))
+    expect((l as unknown as { byIp: Map<string, number[]> }).byIp.size).toBe(1)
   })
 })
