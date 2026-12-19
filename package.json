@@ -1,0 +1,24 @@
+{
+  "name": "recettes",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @recettes/shared build && pnpm --parallel --filter @recettes/shared --filter @recettes/api --filter @recettes/web dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm --filter @recettes/shared build && pnpm -r typecheck",
+    "test": "pnpm --filter @recettes/shared build && pnpm -r test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:migrate": "pnpm --filter @recettes/api db:migrate",
+    "group:create": "pnpm --filter @recettes/api group:create",
+    "backup": "pnpm --filter @recettes/api backup"
+  },
+  "devDependencies": {
+    "prettier": "3.10.2"
+  }
+}

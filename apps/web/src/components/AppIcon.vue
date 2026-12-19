@@ -1,0 +1,38 @@
+<script setup lang="ts">
+/** Icônes au trait de la maquette (24×24, couleur du texte). */
+export type IconName = 'home' | 'search' | 'plus' | 'cart' | 'heart' | 'chevron-down' | 'leaf'
+
+defineProps<{ name: IconName; size?: number }>()
+</script>
+
+<template>
+  <svg
+    :width="size ?? 22"
+    :height="size ?? 22"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path v-if="name === 'home'" d="M4 11l8-7 8 7v9H4z" />
+    <template v-else-if="name === 'search'">
+      <circle cx="11" cy="11" r="7" />
+      <path d="M20 20l-3.5-3.5" />
+    </template>
+    <path v-else-if="name === 'plus'" d="M12 5v14M5 12h14" />
+    <template v-else-if="name === 'cart'">
+      <path d="M3 4h2l2.5 11h10.5l2-8H6.5" />
+      <circle cx="9" cy="19.5" r="1.3" />
+      <circle cx="17" cy="19.5" r="1.3" />
+    </template>
+    <path
+      v-else-if="name === 'heart'"
+      d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"
+    />
+    <path v-else-if="name === 'chevron-down'" d="M6 9l6 6 6-6" />
+    <path v-else-if="name === 'leaf'" d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14zM5 19l7-7" />
+  </svg>
+</template>
