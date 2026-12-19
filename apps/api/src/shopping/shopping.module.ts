@@ -8,6 +8,6 @@ import { ShoppingService } from './shopping.service.js'
   imports: [GroupsModule],
   controllers: [ShoppingController],
   providers: [ShoppingService, ShoppingGateway],
-  exports: [ShoppingService],
+  exports: [ShoppingService, ShoppingGateway],
 })
 export class ShoppingModule {}

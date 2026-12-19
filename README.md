@@ -174,7 +174,9 @@ Chaque groupe a **une liste en cours** (`/api/shopping-list`, derrière
   envoie `list` (liste complète) à la connexion et après chaque modification,
   et `presence` (personnes qui ont la liste ouverte). Le canal ne reçoit rien :
   toutes les modifications passent par HTTP. En production, le proxy HTTPS doit
-  laisser passer les WebSockets sur `/api/socket.io`.
+  laisser passer les WebSockets sur `/api/socket.io`. Le jeton n'étant vérifié
+  qu'à la connexion, régénérer un lien doit appeler
+  `ShoppingGateway.disconnectGroup()`.
 
 ## Sauvegardes
 

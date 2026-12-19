@@ -67,7 +67,8 @@ export class ShoppingService {
 
   /**
    * Ajoute une recette (ou change son nombre de parts si elle y est déjà).
-   * Les ingrédients facultatifs ne sont pas ajoutés.
+   * Les ingrédients facultatifs ne sont pas ajoutés. Une ligne déjà cochée qui
+   * reçoit une nouvelle recette redevient à acheter : il en faut davantage.
    */
   addRecipe(groupId: string, input: AddRecipeToListInput): ShoppingListDto {
     const list = this.db.transaction((tx) => {
@@ -82,21 +83,12 @@ export class ShoppingService {
         )
         .get()
       if (already) {
-        this.removeContributions(tx, list.id, recipe.id)
-        tx.update(shoppingListRecipes)
-          .set({ servings })
-          .where(
-            and(
-              eq(shoppingListRecipes.listId, list.id),
-              eq(shoppingListRecipes.recipeId, recipe.id),
-            ),
-          )
-          .run()
-      } else {
-        tx.insert(shoppingListRecipes)
-          .values({ listId: list.id, recipeId: recipe.id, servings })
-          .run()
+        this.rescaleRecipe(tx, list.id, recipe.id, already.servings, servings)
+        return list
       }
+      tx.insert(shoppingListRecipes)
+        .values({ listId: list.id, recipeId: recipe.id, servings })
+        .run()
 
       const lines = tx
         .select({
@@ -157,7 +149,6 @@ export class ShoppingService {
             .values({ itemId: item.id, recipeId: recipe.id, quantity })
             .run()
         }
-        // Il en faut davantage : une ligne déjà cochée redevient à acheter.
         this.refreshQuantity(tx, item.id, { uncheck: true })
       }
       return list
@@ -414,6 +405,51 @@ export class ShoppingService {
       })
       .where(eq(shoppingListItems.id, itemId))
       .run()
+  }
+
+  /**
+   * Change les parts d'une recette déjà dans la liste : ses parts dans chaque
+   * ligne sont mises à l'échelle. Les lignes retirées (« je l'ai déjà ») ne
+   * reviennent pas, et une ligne cochée ne redevient à acheter que s'il en
+   * faut davantage.
+   */
+  private rescaleRecipe(
+    tx: Tx,
+    listId: string,
+    recipeId: string,
+    fromServings: number,
+    toServings: number,
+  ): void {
+    tx.update(shoppingListRecipes)
+      .set({ servings: toServings })
+      .where(
+        and(eq(shoppingListRecipes.listId, listId), eq(shoppingListRecipes.recipeId, recipeId)),
+      )
+      .run()
+    if (toServings === fromServings) return
+    const parts = tx
+      .select({
+        itemId: shoppingListItemRecipes.itemId,
+        quantity: shoppingListItemRecipes.quantity,
+      })
+      .from(shoppingListItemRecipes)
+      .innerJoin(shoppingListItems, eq(shoppingListItems.id, shoppingListItemRecipes.itemId))
+      .where(
+        and(eq(shoppingListItems.listId, listId), eq(shoppingListItemRecipes.recipeId, recipeId)),
+      )
+      .all()
+    for (const part of parts) {
+      tx.update(shoppingListItemRecipes)
+        .set({ quantity: scaleQuantity(part.quantity, fromServings, toServings) })
+        .where(
+          and(
+            eq(shoppingListItemRecipes.itemId, part.itemId),
+            eq(shoppingListItemRecipes.recipeId, recipeId),
+          ),
+        )
+        .run()
+      this.refreshQuantity(tx, part.itemId, { uncheck: toServings > fromServings })
+    }
   }
 
   /** Enlève les parts d'une recette ; une ligne qui n'en a plus disparaît. */

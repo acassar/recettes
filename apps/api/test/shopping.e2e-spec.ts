@@ -13,6 +13,7 @@ import { loadConfig } from '../src/config.js'
 import { openReadyDatabase, type Db } from '../src/db/database.js'
 import { ingredients, recipeIngredients, recipes } from '../src/db/schema.js'
 import { GroupsService } from '../src/groups/groups.service.js'
+import { ShoppingGateway } from '../src/shopping/shopping.gateway.js'
 
 type Line = [name: string, quantity: number | null, unit: string | null, optional?: boolean]
 
@@ -213,6 +214,26 @@ describe('Liste de courses (e2e)', () => {
     expect(item(res.body, 'Oignon')).toMatchObject({ checked: false, quantity: 2 })
   })
 
+  it('change les parts sans ramener une ligne retirée ni décocher si on en veut moins', async () => {
+    await call().post('/recipes').send({ recipeId: gratinId, servings: 6 }).expect(200)
+    const list = (await call().get('').expect(200)).body as ShoppingListDto
+    await call()
+      .delete(`/items/${item(list, 'Crème fraîche').id}`)
+      .expect(200)
+    await call()
+      .patch(`/items/${item(list, 'Oignon').id}`)
+      .send({ checked: true })
+      .expect(200)
+
+    const fewer = (await call().post('/recipes').send({ recipeId: gratinId, servings: 4 })).body
+    expect(fewer.items.some((i: { label: string }) => i.label === 'Crème fraîche')).toBe(false)
+    expect(item(fewer, 'Oignon')).toMatchObject({ checked: true, quantity: 1 })
+    expect(item(fewer, 'Poireau').quantity).toBe(4)
+
+    const more = (await call().post('/recipes').send({ recipeId: gratinId, servings: 8 })).body
+    expect(item(more, 'Oignon')).toMatchObject({ checked: false, quantity: 2 })
+  })
+
   describe('temps réel', () => {
     const sockets: Socket[] = []
 
@@ -264,6 +285,15 @@ describe('Liste de courses (e2e)', () => {
       const alone = next<string[]>(a, 'presence', (ids) => ids.length === 1)
       d.disconnect()
       expect(await alone).toEqual([adrien])
+    })
+
+    it('coupe les connexions du groupe quand son lien change', async () => {
+      const socket = connect({ token, memberId: adrien })
+      await next(socket, 'list')
+      const closed = next(socket, 'disconnect')
+      app.get(ShoppingGateway).disconnectGroup(groupId)
+      await closed
+      expect(socket.connected).toBe(false)
     })
 
     it('refuse un jeton inconnu', async () => {

@@ -73,6 +73,14 @@ export class ShoppingGateway implements OnGatewayConnection, OnGatewayDisconnect
     this.server.to(room(groupId)).emit('list', list)
   }
 
+  /**
+   * Coupe les connexions du groupe, à appeler quand son lien est régénéré :
+   * le jeton n'est vérifié qu'à la connexion.
+   */
+  disconnectGroup(groupId: string): void {
+    this.server.in(room(groupId)).disconnectSockets(true)
+  }
+
   private async emitPresence(groupId: string): Promise<void> {
     const sockets = await this.server.in(room(groupId)).fetchSockets()
     const memberIds = [
