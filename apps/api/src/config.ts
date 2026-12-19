@@ -11,6 +11,8 @@ export interface AppConfig {
   backupDir: string
   /** Nombre de sauvegardes conservées (les plus anciennes sont supprimées). */
   backupKeep: number
+  /** Heure de la sauvegarde quotidienne du conteneur `backup` (« HH:MM », heure locale). */
+  backupAt: string
   /** Adresse publique du front, pour afficher les liens de groupe. */
   publicUrl: string
 }
@@ -30,6 +32,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     photosDir: join(dataDir, 'photos'),
     backupDir: resolve(env.BACKUP_DIR ?? 'backups'),
     backupKeep: Number(env.BACKUP_KEEP ?? 14),
+    backupAt: env.BACKUP_AT ?? '03:30',
     publicUrl: (env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
   }
 }

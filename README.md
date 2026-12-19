@@ -187,8 +187,7 @@ Le socle est en place ; les prochaines étapes s'y branchent ainsi :
    groupe à l'autre, régénérer un lien, créer un groupe depuis l'app.
 4. **Courses en temps réel** : fait (voir « Liste de courses » plus bas). La
    fiche recette n'a plus qu'à poser `<AddToShoppingButton :recipe-id :servings>`.
-5. **Déploiement sur le VPS** : l'API sert le build du front, Docker ou
-   systemd, HTTPS, cron de sauvegarde.
+5. **Déploiement sur le VPS** : fait (voir « Mise en ligne » plus bas).
 
 ## Liste de courses
 
@@ -225,20 +224,152 @@ Chaque groupe a **une liste en cours** (`/api/shopping-list`, derrière
 `pnpm backup` fait une copie cohérente de la base (API de sauvegarde de SQLite,
 sûre pendant que l'app tourne) et du dossier des photos dans
 `BACKUP_DIR/<date>/`, puis ne garde que les `BACKUP_KEEP` plus récentes (14 par
-défaut). Sur le VPS, une ligne de cron suffit :
+défaut).
 
-```cron
-30 3 * * * cd /srv/recettes && DATA_DIR=/srv/recettes/data BACKUP_DIR=/srv/recettes/backups pnpm backup >> /var/log/recettes-backup.log 2>&1
+- **Avec Docker** (mise en ligne ci-dessous) : le service `backup` le fait
+  chaque nuit à `BACKUP_AT` (heure de Paris, 03:30 par défaut) dans
+  `deploy/backups/` (`node dist/cli/backup-scheduler.js`). Rien à ajouter.
+- **Sans Docker** : une ligne de cron suffit.
+
+  ```cron
+  30 3 * * * cd /srv/recettes && DATA_DIR=/srv/recettes/data BACKUP_DIR=/srv/recettes/backups pnpm backup >> /var/log/recettes-backup.log 2>&1
+  ```
+
+Pense à copier aussi les sauvegardes hors du serveur de temps en temps (voir
+plus bas).
+
+## Mise en ligne (VPS avec Docker)
+
+Tout est dans `Dockerfile` et `deploy/` :
+
+| Service  | Rôle                                                                                                                                    |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `web`    | Caddy : HTTPS automatique (Let's Encrypt), sert le front, relaie `/api` vers l'API, WebSockets du temps réel compris (`/api/socket.io`) |
+| `api`    | NestJS sur le port 3000 (interne seulement), base et photos dans le volume `data`                                                       |
+| `backup` | même image que l'API : sauvegarde chaque nuit dans `deploy/backups/`                                                                    |
+
+Volumes : `data` (base SQLite et photos), `caddy_data` (certificats, à garder
+pour ne pas les redemander à chaque démarrage). Les migrations de la base
+s'appliquent toutes seules au démarrage de l'API.
+
+### 1. DNS
+
+Chez le registrar de `adrien-cassar.fr`, dans la zone DNS :
+
+| Nom (sous-domaine) | Type   | Valeur                              | TTL  |
+| ------------------ | ------ | ----------------------------------- | ---- |
+| `recettes`         | `A`    | adresse IPv4 du VPS                 | 3600 |
+| `recettes`         | `AAAA` | adresse IPv6 du VPS (s'il en a une) | 3600 |
+
+`curl -4 ifconfig.me` et `curl -6 ifconfig.me` sur le VPS donnent ses adresses.
+Vérifier ensuite depuis n'importe où : `dig +short recettes.adrien-cassar.fr`
+doit renvoyer l'adresse du VPS. Ne mets l'`AAAA` que si le VPS répond vraiment
+en IPv6 : Let's Encrypt l'essaie en premier.
+
+### 2. Préparer le VPS (une fois)
+
+```bash
+# Docker et le plugin compose (si absents)
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER"   # puis se reconnecter
+
+# Pare-feu : HTTP (certificat + redirection) et HTTPS (TCP et UDP pour HTTP/3)
+sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 443/udp
+
+# Le code
+sudo mkdir -p /srv/recettes && sudo chown "$USER" /srv/recettes
+git clone https://github.com/acassar/recettes.git /srv/recettes
 ```
 
-Pensez à copier aussi `BACKUP_DIR` hors du serveur de temps en temps.
+Le dépôt est privé : `git clone` demande un identifiant GitHub et un jeton
+(« Fine-grained token » en lecture seule sur ce dépôt), ou ajoute une clé de
+déploiement SSH au dépôt et clone en `git@github.com:acassar/recettes.git`.
 
-Restaurer : arrêter l'API, remplacer `DATA_DIR/recettes.db` (et supprimer les
-fichiers `recettes.db-wal` / `recettes.db-shm` éventuels) par la copie voulue,
-remettre `photos/`, relancer.
+### 3. Configurer et lancer
+
+```bash
+cd /srv/recettes/deploy
+cp .env.example .env              # DOMAIN=recettes.adrien-cassar.fr par défaut
+docker compose up -d --build      # premier build : quelques minutes
+docker compose ps                 # api « healthy », web et backup « Up »
+docker compose logs -f web        # « certificate obtained successfully » pour le domaine
+```
+
+### 4. Créer les groupes
+
+```bash
+docker compose exec api node dist/cli/create-group.js "Nous deux"
+docker compose exec api node dist/cli/create-group.js "Famille"
+```
+
+Chaque commande affiche le lien secret du groupe
+(`https://recettes.adrien-cassar.fr/g/…`) : c'est lui qu'on partage. Les
+groupes suivants peuvent aussi se créer depuis l'app.
+
+### Mettre à jour
+
+```bash
+cd /srv/recettes && git pull && cd deploy && docker compose up -d --build
+docker image prune -f             # libère les anciennes images
+```
+
+### Sauvegardes et restauration
+
+```bash
+ls deploy/backups/                                        # une sauvegarde par nuit, 14 gardées
+docker compose exec -u node backup node dist/cli/backup.js # sauvegarde immédiate
+docker compose logs backup                                # heure de la prochaine sauvegarde
+```
+
+Copie hors du serveur, depuis ton ordinateur :
+`rsync -a vps:/srv/recettes/deploy/backups/ ~/sauvegardes-recettes/` (les
+fichiers appartiennent à l'utilisateur 1000 du VPS ; avec un autre
+utilisateur, passer par `sudo rsync` côté serveur).
+
+Restaurer une sauvegarde (ici `2026-12-19T02-30-00Z`) :
+
+```bash
+cd /srv/recettes/deploy
+docker compose stop api backup
+B=backups/2026-12-19T02-30-00Z
+docker compose run --rm --no-deps -v "$PWD/$B:/restore:ro" --entrypoint sh api -c \
+  ': > /data/recettes.db-wal; cp /restore/recettes.db /data/recettes.db \
+   && mkdir -p /data/photos && cp -r /restore/photos/. /data/photos/'
+docker compose start api backup
+```
+
+Le journal WAL est vidé pour ne pas être rejoué sur la base restaurée ; les
+photos ajoutées après la sauvegarde restent sur le disque, sans recette.
+
+### Si un proxy occupe déjà les ports 80/443
+
+Si le VPS a déjà nginx, Traefik ou Caddy pour d'autres sites, Caddy de l'app
+écoute en HTTP sur un port local et ton proxy garde le HTTPS. Dans
+`deploy/.env` :
+
+```dotenv
+SITE_ADDRESS=:80
+HTTP_PORT=127.0.0.1:8080
+HTTPS_PORT=127.0.0.1:8443
+```
+
+Puis, côté proxy existant, relayer `recettes.adrien-cassar.fr` vers
+`http://127.0.0.1:8080` en laissant passer les WebSockets. Avec nginx :
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    client_max_body_size 20m;
+}
+```
 
 ## Configuration
 
 Variables de l'API, à exporter ou à mettre dans `apps/api/.env` (modèle :
 `.env.example`) : `PORT`, `DATA_DIR`, `BACKUP_DIR`,
-`BACKUP_KEEP`, `PUBLIC_URL`.
+`BACKUP_KEEP`, `BACKUP_AT`, `PUBLIC_URL`. En production avec Docker, seul
+`deploy/.env` est à remplir (modèle : `deploy/.env.example`).

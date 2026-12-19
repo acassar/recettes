@@ -1,0 +1,60 @@
+# Mise en ligne de l'app recettes sur un serveur avec Docker.
+# Depuis ce dossier : cp .env.example .env, puis docker compose up -d --build
+name: recettes
+
+services:
+  api:
+    build:
+      context: ..
+      target: api
+    restart: unless-stopped
+    init: true
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?DOMAIN manquant dans deploy/.env}
+    volumes:
+      - data:/data
+
+  backup:
+    build:
+      context: ..
+      target: api
+    restart: unless-stopped
+    init: true
+    # Démarre en root le temps de donner le dossier des sauvegardes (monté depuis
+    # le serveur) à l'utilisateur node, puis tourne en node comme l'API.
+    user: root
+    command:
+      - sh
+      - -c
+      - umask 077 && chown node:node /backups && chmod 700 /backups && exec setpriv --reuid=node --regid=node --init-groups node dist/cli/backup-scheduler.js
+    healthcheck:
+      disable: true
+    environment:
+      BACKUP_AT: ${BACKUP_AT:-03:30}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - data:/data
+      - ${BACKUP_PATH:-./backups}:/backups
+
+  web:
+    build:
+      context: ..
+      target: web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-${DOMAIN}}
+    ports:
+      - ${HTTP_PORT:-80}:80
+      - ${HTTPS_PORT:-443}:443
+      - ${HTTPS_PORT:-443}:443/udp
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:
