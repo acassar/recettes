@@ -167,6 +167,11 @@ Règles importantes :
   (≈160 ingrédients). Il est inséré au démarrage de l'API s'il manque des
   lignes ; les ingrédients ajoutés ou modifiés par les groupes ne sont jamais
   écrasés.
+- **Favoris par personne.** Le cœur de la fiche (`PUT` / `DELETE
+/api/recipes/:id/favorite`) ajoute ou retire la recette des favoris de la
+  personne courante (`X-Member-Id`, obligatoire). La fiche et les résumés
+  donnent `favoritedBy` (personnes du groupe courant seulement) ; l'onglet
+  Favoris, la tuile « Mes favoris » et le filtre « Favoris de… » s'en servent.
 - Le vocabulaire des filtres (types de plat, difficultés, tranches de temps,
   étiquettes suggérées) est dans `packages/shared/src/recipes.ts`.
 - **Recherche côté front.** `GET /api/search/recipes` renvoie en une fois le

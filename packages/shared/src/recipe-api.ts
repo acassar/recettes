@@ -206,6 +206,8 @@ export interface RecipeDto {
   /** Mois où la recette est de saison ; `null` : recette intemporelle. */
   seasonMonths: Month[] | null
   notes: RecipeNoteDto[]
+  /** Personnes du groupe courant qui ont mis la recette en favori (favoris propres à chacun). */
+  favoritedBy: string[]
   /** Groupe où la recette a été créée. */
   ownerGroupId: string
   /** Groupes où la recette apparaît (plus d'un : recette « liée »). */

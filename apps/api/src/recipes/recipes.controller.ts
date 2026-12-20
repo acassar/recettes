@@ -92,6 +92,27 @@ export class RecipesController {
     return this.recipes.restore(group.id, id, memberId)
   }
 
+  /** Favori de la personne courante (`X-Member-Id`) : chacun a les siens. */
+  @Put(':id/favorite')
+  @HttpCode(204)
+  addFavorite(
+    @CurrentGroup() group: GroupRow,
+    @CurrentMemberId() memberId: string | undefined,
+    @Param('id') id: string,
+  ): void {
+    this.recipes.setFavorite(group.id, id, memberId, true)
+  }
+
+  @Delete(':id/favorite')
+  @HttpCode(204)
+  removeFavorite(
+    @CurrentGroup() group: GroupRow,
+    @CurrentMemberId() memberId: string | undefined,
+    @Param('id') id: string,
+  ): void {
+    this.recipes.setFavorite(group.id, id, memberId, false)
+  }
+
   @Post(':id/notes')
   addNote(
     @CurrentGroup() group: GroupRow,

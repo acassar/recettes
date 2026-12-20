@@ -70,6 +70,7 @@ export function recipe(overrides: Partial<RecipeDto> = {}): RecipeDto {
         createdAt: '2026-12-19T10:00:00.000Z',
       },
     ],
+    favoritedBy: [],
     ownerGroupId: 'g1',
     groups: [{ id: 'g1', name: 'Maison' }],
     createdBy: { id: 'm2', name: 'Bruno', color: '#C8472A' },

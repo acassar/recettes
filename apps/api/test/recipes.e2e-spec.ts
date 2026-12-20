@@ -20,6 +20,8 @@ describe('Recettes (e2e)', () => {
   let photosDir: string
   let headers: Record<string, string>
   let otherGroupHeaders: Record<string, string>
+  let aliceHeaders: Record<string, string>
+  let clubMemberHeaders: Record<string, string>
   let catalog: IngredientDto[]
 
   const ingredientId = (name: string) => {
@@ -52,7 +54,11 @@ describe('Recettes (e2e)', () => {
     const nousDeux = groups.createGroup('Maison')
     const bruno = groups.addMember(nousDeux, 'Bruno')
     headers = { 'X-Group-Token': nousDeux.token, 'X-Member-Id': bruno.id }
-    otherGroupHeaders = { 'X-Group-Token': groups.createGroup('Club').token }
+    const alice = groups.addMember(nousDeux, 'Alice')
+    aliceHeaders = { 'X-Group-Token': nousDeux.token, 'X-Member-Id': alice.id }
+    const club = groups.createGroup('Club')
+    otherGroupHeaders = { 'X-Group-Token': club.token }
+    clubMemberHeaders = { ...otherGroupHeaders, 'X-Member-Id': groups.addMember(club, 'Chloé').id }
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(DB)
       .useValue(db)
@@ -291,6 +297,32 @@ describe('Recettes (e2e)', () => {
       .set(headers)
       .send({ text: ' ' })
       .expect(400)
+  })
+
+  it('gère des favoris propres à chaque personne', async () => {
+    const recipe = await create()
+    expect(recipe.favoritedBy).toEqual([])
+    const fav = (h: Record<string, string>, method: 'put' | 'delete' = 'put') =>
+      request(server)[method](`/api/recipes/${recipe.id}/favorite`).set(h)
+
+    await fav(headers).expect(204)
+    await fav(headers).expect(204) // deux fois : sans doublon
+    await fav(aliceHeaders).expect(204)
+    const both = await request(server).get(`/api/recipes/${recipe.id}`).set(headers)
+    expect(both.body.favoritedBy).toEqual([headers['X-Member-Id'], aliceHeaders['X-Member-Id']])
+
+    // Retirer son favori ne touche pas celui des autres.
+    await fav(headers, 'delete').expect(204)
+    const after = await request(server).get(`/api/recipes/${recipe.id}`).set(headers)
+    expect(after.body.favoritedBy).toEqual([aliceHeaders['X-Member-Id']])
+    const search = await request(server).get('/api/search/recipes').set(headers)
+    expect(search.body[0].favoritedBy).toEqual([aliceHeaders['X-Member-Id']])
+
+    // Il faut dire qui on est, et la recette doit être visible dans le groupe.
+    await fav({ 'X-Group-Token': headers['X-Group-Token']! }).expect(400)
+    // Alice n'est pas dans l'autre groupe : son identifiant y est ignoré.
+    await fav({ ...otherGroupHeaders, 'X-Member-Id': aliceHeaders['X-Member-Id']! }).expect(400)
+    await fav(clubMemberHeaders).expect(404)
   })
 
   it('ajoute un ingrédient au catalogue, sans doublon', async () => {
