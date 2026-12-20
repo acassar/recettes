@@ -17,6 +17,7 @@ import {
 import { DB } from '../db/database.module.js'
 import type { Db } from '../db/database.js'
 import {
+  favorites,
   groups,
   ingredients,
   members,
@@ -61,7 +62,31 @@ export class RecipesService {
   }
 
   get(groupId: string, recipeId: string): RecipeDto {
-    return this.toDto(this.assertVisible(groupId, recipeId, { includeDeleted: true }))
+    return this.toDto(groupId, this.assertVisible(groupId, recipeId, { includeDeleted: true }))
+  }
+
+  /**
+   * Met la recette en favori de la personne courante (ou l'en retire). Les
+   * favoris sont propres à chacun : il faut savoir qui on est.
+   */
+  setFavorite(
+    groupId: string,
+    recipeId: string,
+    memberId: string | undefined,
+    favorite: boolean,
+  ): void {
+    if (!memberId) {
+      throw new BadRequestException('Choisis qui tu es pour gérer tes favoris.')
+    }
+    this.assertVisible(groupId, recipeId, { includeDeleted: !favorite })
+    if (favorite) {
+      this.db.insert(favorites).values({ memberId, recipeId }).onConflictDoNothing().run()
+    } else {
+      this.db
+        .delete(favorites)
+        .where(and(eq(favorites.memberId, memberId), eq(favorites.recipeId, recipeId)))
+        .run()
+    }
   }
 
   create(groupId: string, memberId: string | undefined, data: RecipeData): RecipeDto {
@@ -287,7 +312,7 @@ export class RecipesService {
     return new Map(rows.map((m) => [m.id, m]))
   }
 
-  private toDto(recipe: RecipeRow): RecipeDto {
+  private toDto(groupId: string, recipe: RecipeRow): RecipeDto {
     const lines = this.db
       .select({ line: recipeIngredients, ingredient: ingredients })
       .from(recipeIngredients)
@@ -316,6 +341,15 @@ export class RecipesService {
       .where(eq(recipeGroups.recipeId, recipe.id))
       .orderBy(asc(recipeGroups.createdAt))
       .all()
+    // Seuls les favoris des personnes du groupe courant comptent ici.
+    const favoritedBy = this.db
+      .select({ memberId: favorites.memberId })
+      .from(favorites)
+      .innerJoin(members, eq(members.id, favorites.memberId))
+      .where(and(eq(favorites.recipeId, recipe.id), eq(members.groupId, groupId)))
+      .orderBy(asc(favorites.createdAt))
+      .all()
+      .map((f) => f.memberId)
     const people = this.memberRefs([
       recipe.createdByMemberId,
       recipe.updatedByMemberId,
@@ -382,6 +416,7 @@ export class RecipesService {
         member: person(n.memberId),
         createdAt: n.createdAt.toISOString(),
       })),
+      favoritedBy,
       ownerGroupId: recipe.ownerGroupId,
       groups: inGroups,
       createdBy: person(recipe.createdByMemberId),

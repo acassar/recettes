@@ -5,7 +5,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { routes } from '@/router'
 import RecipeView from '@/views/RecipeView.vue'
 import { STORAGE_KEY } from '@/stores/session'
-import { group, mockFetch } from './helpers'
+import { useRecipesStore } from '@/stores/recipes'
+import { group, mockFetch, summary } from './helpers'
 import type { RecipeDto, RecipeSubstituteDto } from '@recettes/shared'
 import { catalog, recipe } from './recipes'
 
@@ -148,6 +149,75 @@ describe('Fiche recette', () => {
     expect(fetch).toHaveBeenLastCalledWith('/api/recipes/r1/notes', expect.anything())
     expect(wrapper.findAll('.recipe__note')).toHaveLength(2)
     expect((wrapper.get('#note').element as HTMLInputElement).value).toBe('')
+  })
+
+  describe('favori', () => {
+    const heart = (wrapper: Awaited<ReturnType<typeof mountView>>['wrapper']) =>
+      wrapper.get('.recipe__fav')
+
+    it('ajoute puis retire la recette de mes favoris', async () => {
+      // Bruno l'a déjà en favori : ça ne compte pas pour Alice (m1).
+      const fetch = mockGroupFetch((url) =>
+        url === '/api/recipes/r1/favorite'
+          ? { status: 204 }
+          : { body: recipe({ favoritedBy: ['m2'] }) },
+      )
+      const { wrapper } = await mountView()
+      expect(heart(wrapper).attributes('aria-pressed')).toBe('false')
+      expect(heart(wrapper).attributes('aria-label')).toBe('Ajouter à mes favoris')
+
+      await heart(wrapper).trigger('click')
+      await flushPromises()
+      expect(fetch).toHaveBeenLastCalledWith(
+        '/api/recipes/r1/favorite',
+        expect.objectContaining({ method: 'PUT' }),
+      )
+      expect(heart(wrapper).attributes('aria-pressed')).toBe('true')
+      expect(heart(wrapper).classes()).toContain('recipe__fav--on')
+
+      await heart(wrapper).trigger('click')
+      await flushPromises()
+      expect(fetch).toHaveBeenLastCalledWith(
+        '/api/recipes/r1/favorite',
+        expect.objectContaining({ method: 'DELETE' }),
+      )
+      expect(heart(wrapper).attributes('aria-label')).toBe('Ajouter à mes favoris')
+    })
+
+    it('revient en arrière si l’API refuse', async () => {
+      mockGroupFetch((url) =>
+        url === '/api/recipes/r1/favorite'
+          ? { status: 500, body: { message: 'Serveur indisponible' } }
+          : { body: recipe() },
+      )
+      const { wrapper } = await mountView()
+      await heart(wrapper).trigger('click')
+      await flushPromises()
+      expect(heart(wrapper).attributes('aria-pressed')).toBe('false')
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    })
+
+    it('met à jour la liste des favoris déjà chargée', async () => {
+      mockGroupFetch((url) =>
+        url === '/api/recipes/r1/favorite'
+          ? { status: 204 }
+          : url === '/api/search/recipes'
+            ? { body: [summary({ id: 'r1' })] }
+            : { body: recipe() },
+      )
+      const store = useRecipesStore()
+      await store.load()
+      const { wrapper } = await mountView()
+      await heart(wrapper).trigger('click')
+      await flushPromises()
+      expect(store.summaries[0]!.favoritedBy).toEqual(['m1'])
+    })
+
+    it('n’apparaît pas dans la corbeille', async () => {
+      mockGroupFetch(() => ({ body: recipe({ deletedAt: '2026-12-19T12:00:00.000Z' }) }))
+      const { wrapper } = await mountView()
+      expect(wrapper.find('.recipe__fav').exists()).toBe(false)
+    })
   })
 
   it('met à la corbeille après confirmation', async () => {

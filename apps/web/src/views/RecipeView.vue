@@ -20,6 +20,8 @@ import AddToShoppingButton from '@/components/AddToShoppingButton.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import RecipeLinks from '@/components/sharing/RecipeLinks.vue'
 import SendRecipePanel from '@/components/sharing/SendRecipePanel.vue'
+import { useRecipesStore } from '@/stores/recipes'
+import { useSessionStore } from '@/stores/session'
 import {
   anySeasonalLabel,
   formatMinutes,
@@ -218,6 +220,38 @@ async function deleteNote(note: RecipeNoteDto) {
   }
 }
 
+/* Favoris : propres à chaque personne du groupe */
+const session = useSessionStore()
+const recipesStore = useRecipesStore()
+const savingFavorite = ref(false)
+const favoriteError = ref<string | null>(null)
+const isFavorite = computed(
+  () => !!session.memberId && !!recipe.value?.favoritedBy.includes(session.memberId),
+)
+
+async function toggleFavorite() {
+  const r = recipe.value
+  const me = session.memberId
+  if (!r || !me || savingFavorite.value) return
+  const wanted = !isFavorite.value
+  const before = r.favoritedBy
+  // Le cœur change tout de suite ; on revient en arrière si l'API refuse.
+  r.favoritedBy = wanted ? [...before, me] : before.filter((id) => id !== me)
+  savingFavorite.value = true
+  favoriteError.value = null
+  try {
+    await api(`/recipes/${encodeURIComponent(r.id)}/favorite`, {
+      method: wanted ? 'PUT' : 'DELETE',
+    })
+    recipesStore.setFavoritedBy(r.id, r.favoritedBy)
+  } catch (error) {
+    r.favoritedBy = before
+    favoriteError.value = error instanceof Error ? error.message : 'Une erreur est survenue.'
+  } finally {
+    savingFavorite.value = false
+  }
+}
+
 /* Corbeille */
 const confirmingTrash = ref(false)
 const actionError = ref<string | null>(null)
@@ -258,6 +292,18 @@ function back() {
       <button type="button" class="recipe__round recipe__back" aria-label="Retour" @click="back">
         <AppIcon name="back" :size="20" />
       </button>
+      <button
+        v-if="!recipe.deletedAt && session.memberId"
+        type="button"
+        class="recipe__round recipe__fav"
+        :class="{ 'recipe__fav--on': isFavorite }"
+        :aria-pressed="isFavorite"
+        :aria-label="isFavorite ? 'Retirer de mes favoris' : 'Ajouter à mes favoris'"
+        :disabled="savingFavorite"
+        @click="toggleFavorite"
+      >
+        <AppIcon name="heart" :size="20" />
+      </button>
       <RouterLink
         v-if="!recipe.deletedAt"
         :to="{ name: 'edit', params: { id: recipe.id } }"
@@ -269,6 +315,7 @@ function back() {
     </header>
 
     <div class="page recipe__body">
+      <p v-if="favoriteError" class="error" role="alert">{{ favoriteError }}</p>
       <div v-if="recipe.deletedAt" class="card recipe__trashed" role="status">
         <span>Cette recette est dans la corbeille.</span>
         <button type="button" class="btn" @click="restore">Restaurer</button>
@@ -510,6 +557,19 @@ function back() {
 
 .recipe__edit {
   right: 16px;
+}
+
+/* À gauche du crayon (44 px + 8 px d'écart). */
+.recipe__fav {
+  right: 68px;
+}
+
+.recipe__fav--on {
+  color: var(--c-tomato);
+}
+
+.recipe__fav--on svg {
+  fill: currentColor;
 }
 
 .recipe__body {

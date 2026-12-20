@@ -63,5 +63,20 @@ export const useRecipesStore = defineStore('recipes', () => {
     [...new Set(summaries.value.flatMap((r) => r.tags))].sort((a, b) => a.localeCompare(b, 'fr')),
   )
 
-  return { summaries, loading, error, loaded, load, usedIngredients, usedTags }
+  /** Reporte un favori changé sur la fiche, sans tout recharger. */
+  function setFavoritedBy(recipeId: string, favoritedBy: string[]): void {
+    const summary = summaries.value.find((r) => r.id === recipeId)
+    if (summary) summary.favoritedBy = [...favoritedBy]
+  }
+
+  return {
+    summaries,
+    loading,
+    error,
+    loaded,
+    load,
+    usedIngredients,
+    usedTags,
+    setFavoritedBy,
+  }
 })
