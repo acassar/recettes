@@ -16,7 +16,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .api import RecettesError, ShoppingList
+from .api import QUANTITY_SEPARATOR, RecettesError, ShoppingList
 from .const import DOMAIN
 from .coordinator import RecettesConfigEntry, RecettesCoordinator
 
@@ -31,6 +31,11 @@ async def async_setup_entry(
     async_add_entities([ShoppingTodoList(entry.runtime_data)])
 
 
+def _same_item(summary: str, label: str) -> bool:
+    """Même article, même si sa quantité a changé depuis l'affichage (« Poireau · 3 »)."""
+    return summary.rsplit(QUANTITY_SEPARATOR, 1)[0] == label or summary == label
+
+
 class ShoppingTodoList(CoordinatorEntity[RecettesCoordinator], TodoListEntity):
     """Courses du groupe : cocher, ajouter ou retirer, synchronisé avec l'app."""
 
@@ -40,6 +45,8 @@ class ShoppingTodoList(CoordinatorEntity[RecettesCoordinator], TodoListEntity):
         TodoListEntityFeature.CREATE_TODO_ITEM
         | TodoListEntityFeature.UPDATE_TODO_ITEM
         | TodoListEntityFeature.DELETE_TODO_ITEM
+        # Le panneau renvoie la description (« Pour : … ») à chaque coche.
+        | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
     )
 
     def __init__(self, coordinator: RecettesCoordinator) -> None:
@@ -72,9 +79,11 @@ class ShoppingTodoList(CoordinatorEntity[RecettesCoordinator], TodoListEntity):
             raise HomeAssistantError("Écris le nom de l’article")
         if len(label) > MAX_LABEL_LENGTH:
             raise HomeAssistantError("Le nom est trop long (80 caractères au plus)")
+        before = {i.id for i in self.coordinator.data.items}
         data = await self._call(self.coordinator.client.add_item(label))
         if item.status == TodoItemStatus.COMPLETED:
-            added = next((i for i in data.items if i.label.lower() == label.lower()), None)
+            # L'article créé, pas une ligne de recette du même nom.
+            added = next((i for i in data.items if i.id not in before), None)
             if added is not None:
                 data = await self._call(self.coordinator.client.set_checked(added.id, True))
         self.coordinator.apply(data)
@@ -83,8 +92,10 @@ class ShoppingTodoList(CoordinatorEntity[RecettesCoordinator], TodoListEntity):
         current = next((i for i in self.coordinator.data.items if i.id == item.uid), None)
         if current is None:
             raise HomeAssistantError("Cet article n’est plus dans la liste")
-        if item.summary is not None and item.summary != current.summary:
+        if item.summary is not None and not _same_item(item.summary, current.label):
             raise HomeAssistantError("Renommer un article se fait dans l’app Recettes")
+        if item.description and item.description != current.description:
+            raise HomeAssistantError("Les recettes d’un article se changent dans l’app Recettes")
         checked = item.status == TodoItemStatus.COMPLETED
         if checked != current.checked:
             self.coordinator.apply(

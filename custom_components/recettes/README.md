@@ -9,7 +9,8 @@ comme entre deux téléphones dans l'app :
   au cas où la connexion tombe) ;
 - depuis Home Assistant, on peut cocher et décocher, ajouter un article libre,
   retirer un article (ou « Retirer les éléments terminés »). Les coches sont
-  signées par la personne choisie à l'installation.
+  signées par la personne choisie à l'installation. Home Assistant n'apparaît pas
+  dans « … fait les courses avec toi » de l'app.
 
 Renommer un article ou ajouter une recette à la liste se fait dans l'app.
 L'état de l'entité est le nombre d'articles restant à acheter, utile pour une

@@ -3,7 +3,12 @@
 from typing import Any
 from unittest.mock import AsyncMock
 
-from homeassistant.components.todo import DOMAIN as TODO_DOMAIN, TodoServices
+from homeassistant.components.todo import (
+    DOMAIN as TODO_DOMAIN,
+    TodoItem,
+    TodoItemStatus,
+    TodoServices,
+)
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
@@ -213,3 +218,70 @@ async def test_unload(
     await setup(hass, config_entry)
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     assert config_entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_check_item_sent_back_with_description(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    shopping_list: dict,
+) -> None:
+    """Le panneau des listes renvoie la description quand on coche."""
+    aioclient_mock.get(LIST_URL, json=shopping_list)
+    await setup(hass, config_entry)
+    aioclient_mock.patch(f"{LIST_URL}/items/i1", json=shopping_list)
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.UPDATE_ITEM,
+        {
+            ATTR_ENTITY_ID: ENTITY,
+            "item": "i1",
+            "rename": "Poireau · 3",
+            "description": "Pour : Soupe de poireaux, Quiche",
+            "status": "completed",
+        },
+        blocking=True,
+    )
+    assert aioclient_mock.mock_calls[-1][0] == "PATCH"
+
+
+async def test_check_item_after_quantity_changed(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    shopping_list: dict,
+) -> None:
+    """Coché avec l'ancien affichage (« Poireau · 3 ») après passage à 6."""
+    shopping_list["items"][0]["quantity"] = 6
+    aioclient_mock.get(LIST_URL, json=shopping_list)
+    await setup(hass, config_entry)
+    aioclient_mock.patch(f"{LIST_URL}/items/i1", json=shopping_list)
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.UPDATE_ITEM,
+        {ATTR_ENTITY_ID: ENTITY, "item": "i1", "rename": "Poireau · 3", "status": "completed"},
+        blocking=True,
+    )
+    assert aioclient_mock.mock_calls[-1][0] == "PATCH"
+
+
+async def test_add_completed_item_ticks_the_new_one(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    shopping_list: dict,
+) -> None:
+    """« poireau » libre créé déjà coché : on coche le nouveau, pas la ligne de recette."""
+    aioclient_mock.get(LIST_URL, json=shopping_list)
+    await setup(hass, config_entry)
+    added = {**shopping_list, "items": [*shopping_list["items"], item("i9", "poireau")]}
+    aioclient_mock.post(f"{LIST_URL}/items", json=added)
+    aioclient_mock.patch(f"{LIST_URL}/items/i9", json=added)
+
+    # Le service add_item crée toujours « à faire » : on passe par l'entité.
+    entity = hass.data[TODO_DOMAIN].get_entity(ENTITY)
+    await entity.async_create_todo_item(
+        TodoItem(summary="poireau", status=TodoItemStatus.COMPLETED)
+    )
+    method, url, _, _ = aioclient_mock.mock_calls[-1]
+    assert (method, str(url)) == ("PATCH", f"{LIST_URL}/items/i9")

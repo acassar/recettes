@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import urlsplit
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -81,14 +82,22 @@ class RecettesCoordinator(DataUpdateCoordinator[ShoppingList]):
         @sio.on("disconnect")
         async def on_disconnect(reason: str | None = None) -> None:
             if reason in _FINAL_DISCONNECTS and self._sio is sio:
-                # Lien changé ou arrêt : on repart de zéro à la prochaine relecture.
+                # Coupé par le serveur (lien changé ?) ou arrêt : on relit tout de suite.
+                # Un 401 lance la réauthentification, sinon la relecture rouvre un canal.
                 self._sio = None
+                if reason == socketio.AsyncClient.reason.SERVER_DISCONNECT:
+                    await self.async_request_refresh()
 
+        # Socket.IO ne garde que l'origine de l'adresse : le sous-chemin éventuel
+        # de l'app va dans le chemin du canal, comme pour les routes HTTP.
+        url = urlsplit(self.client.base_url)
         try:
             await sio.connect(
-                self.client.base_url,
-                socketio_path=SOCKET_PATH,
-                auth={"token": self.client.token, "memberId": self.client.member_id},
+                f"{url.scheme}://{url.netloc}",
+                socketio_path=url.path.rstrip("/") + SOCKET_PATH,
+                # Sans personne : Home Assistant n'apparaît pas comme « fait les courses
+                # avec toi » dans l'app. Les coches restent signées (en-tête HTTP).
+                auth={"token": self.client.token, "memberId": None},
                 transports=["websocket"],
                 wait_timeout=10,
             )

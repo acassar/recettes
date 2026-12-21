@@ -8,7 +8,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 import socketio
 
-from .conftest import BASE_URL, MEMBER_ID, TOKEN
+from custom_components.recettes.const import CONF_BASE_URL
+
+from .conftest import BASE_URL, TOKEN
 
 ENTITY = "todo.nous_deux_shopping"
 
@@ -66,7 +68,7 @@ async def test_live_updates(
         assert sock.connect_args == {
             "url": BASE_URL,
             "socketio_path": "/api/socket.io",
-            "auth": {"token": TOKEN, "memberId": MEMBER_ID},
+            "auth": {"token": TOKEN, "memberId": None},
             "transports": ["websocket"],
             "wait_timeout": 10,
         }
@@ -82,11 +84,11 @@ async def test_live_updates(
         await sock.handlers["list"]({"items": "?"})
         assert hass.states.get(ENTITY).state == "1"
 
-        # Le serveur coupe (lien changé) : la prochaine relecture rouvre un canal.
+        # Le serveur coupe : relecture immédiate, qui rouvre un canal.
+        calls = aioclient_mock.call_count
         await sock.handlers["disconnect"](socketio.AsyncClient.reason.SERVER_DISCONNECT)
-        coordinator = config_entry.runtime_data
-        await coordinator.async_refresh()
         await hass.async_block_till_done()
+        assert aioclient_mock.call_count == calls + 1
         assert len(FakeSocket.instances) == 2
 
         assert await hass.config_entries.async_unload(config_entry.entry_id)
@@ -135,3 +137,25 @@ async def test_stop_while_connecting(
             await coordinator.async_start_live()
         # La connexion arrivée après l'arrêt est refermée.
         assert FakeSocket.instances[-1].disconnected
+
+
+async def test_live_with_path_prefix(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    shopping_list: dict,
+) -> None:
+    FakeSocket.instances = []
+    FakeSocket.fail = False
+    config_entry = MockConfigEntry(
+        domain=config_entry.domain,
+        title=config_entry.title,
+        unique_id=config_entry.unique_id,
+        data={**config_entry.data, CONF_BASE_URL: f"{BASE_URL}/app"},
+    )
+    aioclient_mock.get(f"{BASE_URL}/app/api/shopping-list", json=shopping_list)
+    with patch("custom_components.recettes.coordinator.socketio.AsyncClient", FakeSocket):
+        await setup(hass, config_entry)
+        [sock] = FakeSocket.instances
+        assert sock.connect_args["url"] == BASE_URL
+        assert sock.connect_args["socketio_path"] == "/app/api/socket.io"

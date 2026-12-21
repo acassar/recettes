@@ -15,6 +15,10 @@ from .const import GROUP_TOKEN_HEADER, MEMBER_ID_HEADER
 _LINK_RE = re.compile(r"^(?P<prefix>.*?)/g/(?P<token>[A-Za-z0-9_-]{8,})/?$")
 
 
+# « Poireau · 3 » : nom de l'article, puis quantité.
+QUANTITY_SEPARATOR = " · "
+
+
 class RecettesError(Exception):
     """Erreur de communication avec l'API."""
 
@@ -92,7 +96,7 @@ class ShoppingItem:
     def summary(self) -> str:
         """Nom affiché : « Poireau · 3 », « Farine · 200 g »."""
         amount = format_quantity(self.quantity, self.unit)
-        return f"{self.label} · {amount}" if amount else self.label
+        return f"{self.label}{QUANTITY_SEPARATOR}{amount}" if amount else self.label
 
     @property
     def description(self) -> str | None:
