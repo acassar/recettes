@@ -1,0 +1,36 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Recettes shopping list",
+        "description": "Paste the group's secret link, the one you share to open the app (https://…/g/…).",
+        "data": { "link": "Group link" }
+      },
+      "member": {
+        "title": "Who checks items from Home Assistant?",
+        "description": "Items checked from Home Assistant will be signed by this person of the “{group}” group.",
+        "data": { "member_id": "Person" }
+      },
+      "reauth_confirm": {
+        "title": "New group link",
+        "description": "The link of the “{group}” group has changed. Paste the new link.",
+        "data": { "link": "Group link" }
+      }
+    },
+    "error": {
+      "invalid_link": "This is not a group link (it looks like https://…/g/…).",
+      "invalid_auth": "This link no longer works: it may have been changed in the app.",
+      "cannot_connect": "Cannot reach the Recettes app."
+    },
+    "abort": {
+      "already_configured": "This group is already added.",
+      "reauth_successful": "Link updated.",
+      "wrong_group": "This link opens another group."
+    }
+  },
+  "entity": {
+    "todo": {
+      "shopping_list": { "name": "Shopping" }
+    }
+  }
+}

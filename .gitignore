@@ -42,3 +42,9 @@ __screenshots__/
 data/
 backups/
 .env
+
+# Python (intégration Home Assistant)
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/

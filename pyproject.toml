@@ -1,0 +1,20 @@
+# Outils Python de l'intégration Home Assistant (custom_components/recettes).
+# Le reste du dépôt est en TypeScript (pnpm).
+[tool.pytest.ini_options]
+testpaths = ["tests/home_assistant"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "RUF"]
+# Apostrophes typographiques voulues dans les messages en français.
+ignore = ["RUF001"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components"]
+force-sort-within-sections = true
+combine-as-imports = true

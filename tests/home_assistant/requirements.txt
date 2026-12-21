@@ -1,0 +1,8 @@
+# Tests de l'intégration Home Assistant :
+#   pip install -r tests/home_assistant/requirements.txt && pytest
+# Versions figées ensemble : pytest-homeassistant-custom-component 0.13.375 embarque
+# Home Assistant 2026.10.4, qui demande habluetooth 7.1.2 (sa dépendance n'est pas figée).
+pytest-homeassistant-custom-component==0.13.375
+habluetooth==7.1.2
+python-socketio[asyncio_client]==5.20.0
+ruff==0.17.8
