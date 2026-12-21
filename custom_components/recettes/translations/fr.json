@@ -1,0 +1,36 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Liste de courses Recettes",
+        "description": "Colle le lien secret du groupe, celui que tu partages pour ouvrir l'app (https://…/g/…).",
+        "data": { "link": "Lien du groupe" }
+      },
+      "member": {
+        "title": "Qui coche depuis Home Assistant ?",
+        "description": "Les articles cochés depuis Home Assistant seront signés par cette personne du groupe « {group} ».",
+        "data": { "member_id": "Personne" }
+      },
+      "reauth_confirm": {
+        "title": "Nouveau lien du groupe",
+        "description": "Le lien du groupe « {group} » a changé. Colle le nouveau lien.",
+        "data": { "link": "Lien du groupe" }
+      }
+    },
+    "error": {
+      "invalid_link": "Ce n'est pas un lien de groupe (il ressemble à https://…/g/…).",
+      "invalid_auth": "Ce lien ne marche plus : il a peut-être été changé dans l'app.",
+      "cannot_connect": "Impossible de joindre l'app Recettes."
+    },
+    "abort": {
+      "already_configured": "Ce groupe est déjà ajouté.",
+      "reauth_successful": "Lien mis à jour.",
+      "wrong_group": "Ce lien ouvre un autre groupe."
+    }
+  },
+  "entity": {
+    "todo": {
+      "shopping_list": { "name": "Courses" }
+    }
+  }
+}

@@ -57,6 +57,8 @@ apps/
 packages/
   shared/     types de l'API, règles métier (saisons, régimes), catalogue
               d'ingrédients, vocabulaire des filtres ; utilisé par l'API et le front
+custom_components/
+  recettes/   intégration Home Assistant (Python) : liste de courses en `todo`
 ```
 
 ### Choix techniques
@@ -281,6 +283,10 @@ Chaque groupe a **une liste en cours** (`/api/shopping-list`, derrière
   laisser passer les WebSockets sur `/api/socket.io`. Le jeton n'étant vérifié
   qu'à la connexion, régénérer un lien coupe les connexions ouvertes du groupe
   (`GroupsService.onTokenRegenerated`).
+- **Home Assistant** : l'intégration `custom_components/recettes` (installable
+  avec HACS) expose la liste en entité `todo`, synchronisée dans les deux sens
+  par les mêmes routes et le même canal temps réel. Installation et carte :
+  [`custom_components/recettes/README.md`](custom_components/recettes/README.md).
 
 ## Sauvegardes
 
