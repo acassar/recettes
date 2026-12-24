@@ -5,6 +5,7 @@
  *  - groups           : un groupe (« Maison », « Club ») et son lien secret.
  *  - members          : les personnes d'un groupe, simple prénom, sans compte.
  *  - ingredients      : catalogue commun d'ingrédients (rayon, régime, saison).
+ *  - seeded_ingredients : noms du catalogue de départ déjà insérés.
  *  - recipes          : une recette. Elle existe une seule fois, même si elle
  *                       est partagée entre plusieurs groupes.
  *  - recipe_groups    : dans quels groupes une recette apparaît (partage =
@@ -84,6 +85,15 @@ export const ingredients = sqliteTable(
   },
   (t) => [uniqueIndex('ingredients_name_unique').on(sql`lower(${t.name})`)],
 )
+
+/**
+ * Noms du catalogue de départ déjà insérés une fois. Sans cette trace, un
+ * ingrédient renommé ou supprimé depuis l'écran Catalogue reviendrait sous son
+ * nom d'origine au redémarrage de l'API.
+ */
+export const seededIngredients = sqliteTable('seeded_ingredients', {
+  name: text('name').primaryKey(),
+})
 
 export const recipes = sqliteTable(
   'recipes',

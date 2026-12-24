@@ -257,6 +257,38 @@ export class ShoppingService {
     return this.toDto(list)
   }
 
+  /**
+   * Reporte une fiche du catalogue modifiée (rayon, nom) sur les listes en
+   * cours de tous les groupes. Une ligne dont le libellé a été écrit autrement
+   * garde son libellé. Renvoie les groupes concernés, à prévenir en temps réel.
+   */
+  syncIngredient(
+    tx: Tx,
+    before: { name: string },
+    after: { id: string; name: string; category: ItemRow['category'] },
+  ): string[] {
+    const items = tx
+      .select({
+        id: shoppingListItems.id,
+        label: shoppingListItems.label,
+        groupId: shoppingLists.groupId,
+      })
+      .from(shoppingListItems)
+      .innerJoin(shoppingLists, eq(shoppingLists.id, shoppingListItems.listId))
+      .where(and(eq(shoppingListItems.ingredientId, after.id), isNull(shoppingLists.archivedAt)))
+      .all()
+    for (const item of items) {
+      tx.update(shoppingListItems)
+        .set({
+          category: after.category,
+          label: item.label === before.name ? after.name : item.label,
+        })
+        .where(eq(shoppingListItems.id, item.id))
+        .run()
+    }
+    return [...new Set(items.map((i) => i.groupId))]
+  }
+
   toDto(list: ListRow): ShoppingListDto {
     const listRecipes = this.db
       .select({

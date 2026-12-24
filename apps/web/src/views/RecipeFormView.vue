@@ -508,10 +508,16 @@ function cancel() {
   <section class="page form">
     <header class="form__top">
       <h1 class="title-xl">{{ isEdit ? 'Modifier la recette' : 'Nouvelle recette' }}</h1>
-      <RouterLink v-if="!isEdit" :to="{ name: 'trash' }" class="form__trash-link">
-        <AppIcon name="trash" :size="18" />
-        Corbeille
-      </RouterLink>
+      <nav v-if="!isEdit" class="form__links" aria-label="Gérer">
+        <RouterLink :to="{ name: 'catalog' }" class="form__trash-link">
+          <AppIcon name="edit" :size="18" />
+          Catalogue
+        </RouterLink>
+        <RouterLink :to="{ name: 'trash' }" class="form__trash-link">
+          <AppIcon name="trash" :size="18" />
+          Corbeille
+        </RouterLink>
+      </nav>
     </header>
 
     <p v-if="loading" class="muted" role="status">Chargement…</p>
@@ -886,6 +892,12 @@ function cancel() {
   gap: 12px;
 }
 
+.form__links {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
 .form__trash-link {
   flex: none;
   min-height: 44px;
@@ -1080,22 +1092,6 @@ function cancel() {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.chip-toggle {
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: 20px;
-  border: 1px solid var(--c-border-strong);
-  background: var(--c-surface);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.chip-toggle[aria-pressed='true'] {
-  background: var(--c-accent);
-  border-color: var(--c-accent);
-  color: #fff;
 }
 
 .form__rows,
