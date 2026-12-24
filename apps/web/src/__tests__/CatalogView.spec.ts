@@ -21,7 +21,7 @@ const soup = summary({
 
 async function mountView(
   respond: (call: Call) => { status?: number; body?: unknown } = ({ url, body }) => ({
-    body: { id: url.split('/').at(-1), ...(body as object) },
+    body: { ...catalog.find((i) => url.endsWith(i.id)), ...(body as object) },
   }),
 ) {
   const calls: Call[] = []
@@ -80,13 +80,9 @@ describe('Catalogue', () => {
     expect(calls).toEqual([
       {
         url: '/api/ingredients/i1',
-        method: 'PUT',
-        body: {
-          name: 'Potimarron',
-          category: 'legume',
-          diet: 'vegan',
-          seasonMonths: [9, 10, 11, 12, 2],
-        },
+        method: 'PATCH',
+        // Seulement ce qui a changé.
+        body: { seasonMonths: [9, 10, 11, 12, 2] },
       },
     ])
     expect(wrapper.find('form').exists()).toBe(false)
@@ -100,7 +96,7 @@ describe('Catalogue', () => {
     expect(wrapper.find('.editor__season').exists()).toBe(false)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(calls[0]!.body).toMatchObject({ category: 'epicerie', seasonMonths: null })
+    expect(calls[0]!.body).toEqual({ category: 'epicerie', seasonMonths: null })
   })
 
   it('refuse un nom déjà pris, à l’ajout comme au renommage', async () => {
@@ -129,8 +125,20 @@ describe('Catalogue', () => {
     await wrapper.get('form input').setValue('Panais')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(calls[0]).toMatchObject({ url: '/api/ingredients', method: 'POST' })
+    expect(calls[0]).toMatchObject({ url: '/api/ingredients?strict=1', method: 'POST' })
     expect(rows(wrapper)).toContain('Panais')
+  })
+
+  it('garde la fiche ouverte pendant l’enregistrement', async () => {
+    const { wrapper } = await mountView()
+    await open(wrapper, 'i1')
+    await wrapper.get('form').trigger('submit')
+    expect(button(wrapper, 'Annuler').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('keydown', { key: 'Escape' })
+    await open(wrapper, 'i2')
+    expect(wrapper.get('form').attributes('aria-label')).toBe('Modifier « Potimarron »')
+    await flushPromises()
+    expect(wrapper.get('#ingredient-i1').text()).toContain('Enregistré')
   })
 
   it('supprime après confirmation, sauf un ingrédient utilisé', async () => {

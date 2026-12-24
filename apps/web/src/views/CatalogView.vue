@@ -24,6 +24,8 @@ const search = ref('')
 const category = ref<IngredientCategory | ''>('')
 /** Fiche ouverte : un identifiant, `new` pour un ajout, `null` si aucune. */
 const editing = ref<string | null>(null)
+/** Enregistrement en cours dans la fiche ouverte : on ne la ferme pas. */
+const busy = ref(false)
 const savedId = ref<string | null>(null)
 const notice = ref('')
 
@@ -67,6 +69,7 @@ function usedIn(id: string): string[] {
 }
 
 function open(id: string) {
+  if (busy.value) return
   savedId.value = null
   notice.value = ''
   editing.value = id
@@ -89,9 +92,16 @@ async function onSaved(saved: IngredientDto) {
   }
   savedId.value = saved.id
   notice.value = `« ${saved.name} » enregistré.`
-  // Saison et régime des recettes sont calculés à partir du catalogue.
-  void recipes.load(true)
   await close(saved.id)
+}
+
+/** Quelqu'un d'autre a modifié le catalogue : on le recharge derrière la fiche ouverte. */
+async function refresh() {
+  try {
+    items.value = await api<IngredientDto[]>('/ingredients')
+  } catch {
+    // Le refus du serveur est déjà affiché dans la fiche.
+  }
 }
 
 async function onRemoved(removed: IngredientDto) {
@@ -131,10 +141,12 @@ async function onRemoved(removed: IngredientDto) {
 
       <IngredientEditor
         v-if="editing === 'new'"
+        v-model:busy="busy"
         :ingredient="null"
         :catalog="items"
         :used-in="[]"
         @saved="onSaved"
+        @stale="refresh"
         @cancel="close(null)"
       />
       <button v-else type="button" class="btn btn--ghost" @click="open('new')">
@@ -149,10 +161,12 @@ async function onRemoved(removed: IngredientDto) {
           <li v-for="i in s.items" :key="i.id">
             <IngredientEditor
               v-if="editing === i.id"
+              v-model:busy="busy"
               :ingredient="i"
               :catalog="items"
               :used-in="usedIn(i.id)"
               @saved="onSaved"
+              @stale="refresh"
               @removed="onRemoved(i)"
               @cancel="close(i.id)"
             />

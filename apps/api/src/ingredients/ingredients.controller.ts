@@ -5,8 +5,9 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
-  Put,
+  Query,
   UseGuards,
 } from '@nestjs/common'
 import {
@@ -14,6 +15,7 @@ import {
   updateIngredientSchema,
   type IngredientData,
   type IngredientDto,
+  type UpdateIngredientInput,
 } from '@recettes/shared'
 import { GroupTokenGuard } from '../groups/group-token.guard.js'
 import { IngredientsService } from './ingredients.service.js'
@@ -32,18 +34,22 @@ export class IngredientsController {
   /**
    * Ajoute un ingrédient absent du catalogue. S'il existe déjà, même écrit
    * autrement (casse, accents, ligature, pluriel : « oeufs » pour « Œuf »), on
-   * le renvoie tel quel.
+   * le renvoie tel quel (formulaire de recette), ou on refuse (409) avec
+   * `?strict=1` (écran Catalogue : la fiche saisie serait ignorée).
    */
   @Post()
-  create(@Body({ schema: createIngredientSchema }) body: IngredientData): IngredientDto {
-    return this.ingredients.create(body)
+  create(
+    @Body({ schema: createIngredientSchema }) body: IngredientData,
+    @Query('strict') strict?: string,
+  ): IngredientDto {
+    return this.ingredients.create(body, strict === '1')
   }
 
-  /** Modifie la fiche : les recettes et listes de courses de tous les groupes suivent. */
-  @Put(':id')
+  /** Modifie les champs envoyés : les recettes et listes de courses de tous les groupes suivent. */
+  @Patch(':id')
   update(
     @Param('id') id: string,
-    @Body({ schema: updateIngredientSchema }) body: IngredientData,
+    @Body({ schema: updateIngredientSchema }) body: UpdateIngredientInput,
   ): IngredientDto {
     return this.ingredients.update(id, body)
   }

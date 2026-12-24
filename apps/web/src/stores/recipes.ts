@@ -20,11 +20,14 @@ export const useRecipesStore = defineStore('recipes', () => {
 
   const loaded = computed(() => loadedFor.value !== null && loadedFor.value === session.token)
 
-  /** Charge les recettes (une seule fois par groupe, sauf `force`). */
+  /**
+   * Charge les recettes (une seule fois par groupe, sauf `force`, qui relance
+   * même un chargement en cours : sa réponse peut dater d'avant la modification).
+   */
   async function load(force = false): Promise<void> {
     if (!force && loaded.value) return
     const token = session.token
-    if (pending?.token === token) return pending.promise
+    if (!force && pending?.token === token) return pending.promise
     if (loadedFor.value !== token) summaries.value = []
     loading.value = true
     error.value = null

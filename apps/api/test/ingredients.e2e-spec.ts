@@ -44,8 +44,8 @@ describe('Catalogue (e2e)', () => {
     if (!found) throw new Error(`Ingrédient absent du catalogue : ${name}`)
     return found
   }
-  const put = (id: string, body: Partial<UpdateIngredientInput>) =>
-    http().put(`/api/ingredients/${id}`).set(headers).send(body)
+  const patch = (id: string, body: UpdateIngredientInput) =>
+    http().patch(`/api/ingredients/${id}`).set(headers).send(body)
   const createRecipe = async (ingredients: object[]): Promise<string> =>
     (
       await http()
@@ -57,14 +57,14 @@ describe('Catalogue (e2e)', () => {
 
   it('exige le jeton du groupe', async () => {
     const { id } = await find('Navet')
-    await http().put(`/api/ingredients/${id}`).send({}).expect(401)
+    await http().patch(`/api/ingredients/${id}`).send({}).expect(401)
     await http().delete(`/api/ingredients/${id}`).expect(401)
   })
 
   it('modifie une fiche : la saison et le régime des recettes suivent', async () => {
     const navet = await find('Navet')
     const recipeId = await createRecipe([{ ingredientId: navet.id }])
-    const res = await put(navet.id, {
+    const res = await patch(navet.id, {
       name: ' Navet boule d’or ',
       category: 'legume',
       diet: 'vegetarien',
@@ -84,24 +84,47 @@ describe('Catalogue (e2e)', () => {
   it('oublie la saison hors produits frais, ou sans mois coché', async () => {
     const navet = await find('Navet')
     const base = { name: 'Navet', diet: 'vegan' as const }
-    const pantry = await put(navet.id, { ...base, category: 'epicerie', seasonMonths: [5] })
+    const pantry = await patch(navet.id, { ...base, category: 'epicerie', seasonMonths: [5] })
     expect(pantry.body.seasonMonths).toBeNull()
-    const unknown = await put(navet.id, { ...base, category: 'legume', seasonMonths: [] })
+    const unknown = await patch(navet.id, { ...base, category: 'legume', seasonMonths: [] })
     expect(unknown.body.seasonMonths).toBeNull()
   })
 
   it('refuse une fiche invalide, un doublon ou un ingrédient inconnu', async () => {
     const navet = await find('Navet')
     const valid = { name: 'Navet', category: 'legume', diet: 'vegan', seasonMonths: null } as const
-    await put(navet.id, { ...valid, name: ' ' }).expect(400)
-    await put(navet.id, { ...valid, seasonMonths: [13] }).expect(400)
-    // Saison oubliée : refusée plutôt qu'effacée.
-    await put(navet.id, { ...valid, seasonMonths: undefined }).expect(400)
-    const duplicate = await put(navet.id, { ...valid, name: 'poireaux' }).expect(409)
+    await patch(navet.id, { ...valid, name: ' ' }).expect(400)
+    await patch(navet.id, { ...valid, seasonMonths: [13] }).expect(400)
+    const duplicate = await patch(navet.id, { ...valid, name: 'poireaux' }).expect(409)
     expect(duplicate.body.message).toContain('« Poireau »')
-    await put('inconnu', { ...valid, name: 'Nouveau' }).expect(404)
+    await patch('inconnu', { ...valid, name: 'Nouveau' }).expect(404)
     // Corriger la casse de son propre nom reste possible.
-    await put(navet.id, { ...valid, name: 'navets' }).expect(200)
+    await patch(navet.id, { ...valid, name: 'navets' }).expect(200)
+  })
+
+  it('ne touche pas aux champs non envoyés', async () => {
+    const navet = await find('Navet')
+    const res = await patch(navet.id, { diet: 'vegetarien' }).expect(200)
+    expect(res.body).toEqual({ ...navet, diet: 'vegetarien' })
+  })
+
+  it('ne compte plus comme remplaçable un produit devenu disponible toute l’année', async () => {
+    const navet = await find('Navet')
+    await createRecipe([{ ingredientId: navet.id, replaceable: 'saison' }])
+    const replaceable = async () =>
+      (await http().get('/api/search/recipes').set(headers).expect(200)).body[0].ingredients[0]
+        .replaceable
+    expect(await replaceable()).toBe('saison')
+    await patch(navet.id, { seasonMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }).expect(200)
+    expect(await replaceable()).toBeNull()
+  })
+
+  it('refuse un ajout en double en mode strict, sinon renvoie l’existant', async () => {
+    const navet = await find('Navet')
+    const body = { name: 'navets', category: 'fruit', diet: 'vegan' }
+    const res = await http().post('/api/ingredients').set(headers).send(body).expect(201)
+    expect(res.body).toEqual(navet)
+    await http().post('/api/ingredients?strict=1').set(headers).send(body).expect(409)
   })
 
   it('crée un ingrédient avec sa saison', async () => {
@@ -119,7 +142,7 @@ describe('Catalogue (e2e)', () => {
     await http().post('/api/shopping-list/recipes').set(headers).send({ recipeId }).expect(200)
     // Article libre écrit autrement : il garde son libellé.
     await http().post('/api/shopping-list/items').set(headers).send({ label: 'navet' }).expect(200)
-    await put(navet.id, {
+    await patch(navet.id, {
       name: 'Navet en bocal',
       category: 'epicerie',
       diet: 'vegan',

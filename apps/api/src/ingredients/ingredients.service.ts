@@ -4,8 +4,10 @@ import {
   findSameIngredient,
   maskToMonths,
   monthsToMask,
+  normalizeSeason,
   type IngredientData,
   type IngredientDto,
+  type UpdateIngredientInput,
 } from '@recettes/shared'
 import { DB } from '../db/database.module.js'
 import type { Db } from '../db/database.js'
@@ -36,6 +38,9 @@ function findSame(name: string, rows: IngredientRow[]): IngredientRow | undefine
   )
 }
 
+const alreadyListed = (i: IngredientRow) =>
+  new ConflictException(`« ${i.name} » est déjà au catalogue.`)
+
 /** Catalogue d'ingrédients, commun à tous les groupes. */
 @Injectable()
 export class IngredientsService {
@@ -49,23 +54,26 @@ export class IngredientsService {
     return this.db.select().from(ingredients).orderBy(asc(ingredients.name)).all().map(toDto)
   }
 
-  create(input: IngredientData): IngredientDto {
+  /** Avec `strict`, un ingrédient déjà présent est refusé (409) au lieu d'être renvoyé. */
+  create(input: IngredientData, strict: boolean): IngredientDto {
     const existing = findSame(input.name, this.db.select().from(ingredients).all())
+    if (existing && strict) throw alreadyListed(existing)
     if (existing) return toDto(existing)
     return toDto(this.db.insert(ingredients).values(toRow(input)).returning().get())
   }
 
-  update(id: string, input: IngredientData): IngredientDto {
+  update(id: string, changes: UpdateIngredientInput): IngredientDto {
     const { row, groupIds } = this.db.transaction((tx) => {
       const all = tx.select().from(ingredients).all()
       const before = all.find((i) => i.id === id)
       if (!before) throw new NotFoundException('Cet ingrédient n’est plus au catalogue.')
+      const input = normalizeSeason({ ...toDto(before), ...changes })
       if (input.name !== before.name) {
         const same = findSame(
           input.name,
           all.filter((i) => i.id !== id),
         )
-        if (same) throw new ConflictException(`« ${same.name} » est déjà au catalogue.`)
+        if (same) throw alreadyListed(same)
       }
       const row = tx
         .update(ingredients)
