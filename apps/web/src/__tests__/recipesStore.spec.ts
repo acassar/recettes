@@ -36,4 +36,25 @@ describe('store des recettes', () => {
     expect(recipes.loading).toBe(false)
     expect(recipes.summaries.map((r) => r.title)).toEqual(['Recette de B'])
   })
+
+  it('relance le chargement avec `force`, même s’il y en a un en cours', async () => {
+    const resolvers: ((r: Response) => void)[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => resolvers.push(resolve))),
+    )
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+    useSessionStore().token = 'groupe-a'
+    const recipes = useRecipesStore()
+    const before = recipes.load()
+    const after = recipes.load(true)
+    expect(resolvers).toHaveLength(2)
+
+    resolvers[1]!(json([summary({ title: 'À jour' })]))
+    await after
+    resolvers[0]!(json([summary({ title: 'Périmée' })]))
+    await before
+    expect(recipes.summaries.map((r) => r.title)).toEqual(['À jour'])
+  })
 })

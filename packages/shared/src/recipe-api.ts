@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import type { MemberDto } from './api.js'
 import type { Diet } from './diet.js'
-import { INGREDIENT_CATEGORIES, type IngredientCategory } from './ingredients.js'
+import {
+  INGREDIENT_CATEGORIES,
+  PRODUCE_CATEGORIES,
+  type IngredientCategory,
+} from './ingredients.js'
 import { DIETS } from './diet.js'
 import { COURSES, DIFFICULTIES, type Course, type Difficulty } from './recipes.js'
 import { REPLACEABLE_MODES, type Month, type ReplaceableMode } from './season.js'
@@ -136,8 +140,7 @@ export const recipeNoteInputSchema = z.object({
 })
 export type RecipeNoteInput = z.infer<typeof recipeNoteInputSchema>
 
-/** Ajout d'un ingrédient au catalogue commun, depuis le formulaire de recette. */
-export const createIngredientSchema = z.object({
+const ingredientFields = {
   name: z
     .string()
     .trim()
@@ -145,8 +148,32 @@ export const createIngredientSchema = z.object({
     .max(60, 'Nom trop long (60 caractères au plus)'),
   category: z.enum(INGREDIENT_CATEGORIES, 'Rayon inconnu'),
   diet: z.enum(DIETS, 'Régime inconnu'),
-})
-export type CreateIngredientInput = z.infer<typeof createIngredientSchema>
+}
+const seasonMonths = z.array(z.number().int().min(1).max(12)).max(12).nullable()
+
+/** Seuls les produits frais ont une saison ; aucun mois coché = saison inconnue. */
+export function normalizeSeason<
+  T extends { category: IngredientCategory; seasonMonths: number[] | null },
+>(i: T): T {
+  const keep = PRODUCE_CATEGORIES.includes(i.category) && i.seasonMonths?.length
+  return keep ? i : { ...i, seasonMonths: null }
+}
+
+/** Ajout d'un ingrédient au catalogue commun, depuis le formulaire de recette. */
+export const createIngredientSchema = z
+  .object({ ...ingredientFields, seasonMonths: seasonMonths.default(null) })
+  .transform(normalizeSeason)
+export type CreateIngredientInput = z.input<typeof createIngredientSchema>
+
+/** Fiche d'ingrédient après validation. */
+export type IngredientData = z.output<typeof createIngredientSchema>
+
+/**
+ * Modification d'un ingrédient : seulement les champs changés, pour ne pas
+ * écraser ce qu'une autre personne vient de modifier sur la même fiche.
+ */
+export const updateIngredientSchema = z.object({ ...ingredientFields, seasonMonths }).partial()
+export type UpdateIngredientInput = z.infer<typeof updateIngredientSchema>
 
 export type MemberRefDto = Pick<MemberDto, 'id' | 'name' | 'color'>
 

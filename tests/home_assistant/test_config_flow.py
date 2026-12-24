@@ -133,6 +133,9 @@ async def test_reauth_with_new_link(
     assert result["reason"] == "reauth_successful"
     assert config_entry.data[CONF_TOKEN] == new_token
     assert config_entry.data[CONF_MEMBER_ID] == MEMBER_ID
+    # L'intégration se recharge en tâche de fond : on attend la fin avant de quitter le test.
+    await hass.async_block_till_done()
+    assert config_entry.state is config_entries.ConfigEntryState.LOADED
 
 
 async def test_reauth_other_group(

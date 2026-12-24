@@ -51,6 +51,7 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/RecipeFormView.vue'),
         props: true,
       },
+      { path: 'catalogue', name: 'catalog', component: () => import('@/views/CatalogView.vue') },
       { path: 'corbeille', name: 'trash', component: () => import('@/views/TrashView.vue') },
     ],
   },

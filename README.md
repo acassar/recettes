@@ -118,20 +118,21 @@ custom_components/
 
 Détail et commentaires dans [`apps/api/src/db/schema.ts`](apps/api/src/db/schema.ts).
 
-| Table                   | Contenu                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------- |
-| `groups`                | nom, jeton secret du lien                                                       |
-| `members`               | prénom (unique dans le groupe, casse ignorée), couleur de pastille              |
-| `ingredients`           | catalogue commun : rayon, régime, mois de saison (masque binaire)               |
-| `recipes`               | titre, parts, temps, type de plat, difficulté, étapes, photo, auteur, corbeille |
-| `recipe_groups`         | groupes où une recette apparaît                                                 |
-| `recipe_ingredients`    | quantité, unité, précision, sous-partie, facultatif, remplaçable hors saison    |
-| `tags`, `recipe_tags`   | étiquettes libres (« Batch cooking », « Sans four »…)                           |
-| `favorites`             | favoris par personne                                                            |
-| `recipe_notes`          | notes du groupe sur une recette (astuce, variante), signées                     |
-| `shopping_lists`        | listes de courses d'un groupe                                                   |
-| `shopping_list_recipes` | recettes ajoutées à une liste, avec le nombre de parts voulu                    |
-| `shopping_list_items`   | lignes de la liste : cochée, par qui, quand ; rayon pour le tri                 |
+| Table                   | Contenu                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------- |
+| `groups`                | nom, jeton secret du lien                                                         |
+| `members`               | prénom (unique dans le groupe, casse ignorée), couleur de pastille                |
+| `ingredients`           | catalogue commun : rayon, régime, mois de saison (masque binaire)                 |
+| `seeded_ingredients`    | noms du catalogue de départ déjà insérés (ils ne reviennent pas si on les change) |
+| `recipes`               | titre, parts, temps, type de plat, difficulté, étapes, photo, auteur, corbeille   |
+| `recipe_groups`         | groupes où une recette apparaît                                                   |
+| `recipe_ingredients`    | quantité, unité, précision, sous-partie, facultatif, remplaçable hors saison      |
+| `tags`, `recipe_tags`   | étiquettes libres (« Batch cooking », « Sans four »…)                             |
+| `favorites`             | favoris par personne                                                              |
+| `recipe_notes`          | notes du groupe sur une recette (astuce, variante), signées                       |
+| `shopping_lists`        | listes de courses d'un groupe                                                     |
+| `shopping_list_recipes` | recettes ajoutées à une liste, avec le nombre de parts voulu                      |
+| `shopping_list_items`   | lignes de la liste : cochée, par qui, quand ; rayon pour le tri                   |
 
 Règles importantes :
 
@@ -166,9 +167,15 @@ Règles importantes :
   formulaire l'explique avant d'enregistrer. Les noms sont rapprochés du
   catalogue avec tolérance (`packages/shared/src/ingredient-match.ts`).
 - **Calendrier France métropolitaine** : `packages/shared/src/ingredients.ts`
-  (≈160 ingrédients). Il est inséré au démarrage de l'API s'il manque des
-  lignes ; les ingrédients ajoutés ou modifiés par les groupes ne sont jamais
-  écrasés.
+  (≈160 ingrédients). Chaque ingrédient est inséré une seule fois, au démarrage
+  de l'API (`seeded_ingredients` retient lesquels) ; ceux que les groupes
+  ajoutent, modifient, renomment ou suppriment ne sont jamais écrasés.
+- **Écran Catalogue** (`/catalogue`, lien depuis « Nouvelle recette ») : nom,
+  rayon, régime et mois de saison de chaque ingrédient. Le catalogue est commun
+  à tous les groupes : une modification change la saison et le régime des
+  recettes partout, ainsi que le rayon et le nom dans les listes de courses en
+  cours. Un ingrédient utilisé par une recette (même comme remplaçant ou dans la
+  corbeille) ne peut pas être supprimé.
 - **Favoris par personne.** Le cœur de la fiche (`PUT` / `DELETE
 /api/recipes/:id/favorite`) ajoute ou retire la recette des favoris de la
   personne courante (`X-Member-Id`, obligatoire). La fiche et les résumés

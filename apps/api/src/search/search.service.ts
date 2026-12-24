@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import {
+  isSeasonalMask,
   maskToMonths,
   recipeDiet,
   UNKNOWN_INGREDIENT,
@@ -155,12 +156,13 @@ export class SearchService {
           required.map((i) => (i.diet === null ? UNKNOWN_INGREDIENT : { diet: i.diet })),
         ),
         seasonMonths: seasonMask === null ? null : maskToMonths(seasonMask),
-        ingredients: items.map(({ id, name, optional, replaceable, substituteIds }) => ({
-          id,
-          name,
-          optional,
-          replaceable,
-          substituteIds,
+        ingredients: items.map((i) => ({
+          id: i.id,
+          name: i.name,
+          optional: i.optional,
+          // Le catalogue a pu changer depuis : sans saison limitée, on ne remplace pas.
+          replaceable: isSeasonalMask(i.seasonMask) ? i.replaceable : null,
+          substituteIds: i.substituteIds,
         })),
         tags: tagsByRecipe.get(r.id) ?? [],
         createdByMemberId: r.createdByMemberId,

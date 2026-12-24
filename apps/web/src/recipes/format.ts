@@ -7,7 +7,7 @@ import {
   type RecipeIngredientDto,
 } from '@recettes/shared'
 
-const SHORT_MONTHS: Record<Month, string> = {
+export const SHORT_MONTHS: Record<Month, string> = {
   1: 'janv.',
   2: 'févr.',
   3: 'mars',

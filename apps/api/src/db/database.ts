@@ -24,14 +24,31 @@ export function runMigrations(db: Db): void {
   migrate(db, { migrationsFolder: MIGRATIONS_DIR })
 }
 
-/** Ajoute les ingrédients du catalogue de départ qui manquent (sans toucher aux autres). */
+/**
+ * Ajoute les ingrédients du catalogue de départ jamais insérés dans cette base.
+ * Ceux qui l'ont déjà été sont laissés tels quels, même renommés ou supprimés.
+ */
 export function seedIngredientCatalog(db: Db): number {
-  const result = db
-    .insert(schema.ingredients)
-    .values(INGREDIENT_CATALOG.map((i) => ({ ...i })))
-    .onConflictDoNothing()
-    .run()
-  return result.changes
+  return db.transaction((tx) => {
+    const seeded = new Set(
+      tx
+        .select()
+        .from(schema.seededIngredients)
+        .all()
+        .map((s) => s.name),
+    )
+    const missing = INGREDIENT_CATALOG.filter((i) => !seeded.has(i.name))
+    if (!missing.length) return 0
+    const result = tx
+      .insert(schema.ingredients)
+      .values(missing.map((i) => ({ ...i })))
+      .onConflictDoNothing()
+      .run()
+    tx.insert(schema.seededIngredients)
+      .values(missing.map((i) => ({ name: i.name })))
+      .run()
+    return result.changes
+  })
 }
 
 /** Base prête à l'emploi : migrée et catalogue d'ingrédients à jour. */
