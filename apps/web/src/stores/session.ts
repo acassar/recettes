@@ -177,6 +177,23 @@ export const useSessionStore = defineStore('session', () => {
     return { id, name: groupName, token: created.token, memberId: created.memberId }
   }
 
+  /** Renomme le groupe courant, pour tout le monde. */
+  async function renameGroup(name: string): Promise<GroupDto> {
+    const current = token.value
+    if (!current) throw new Error('Aucun groupe ouvert.')
+    const renamed = await api<GroupDto>('/groups/current', {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    })
+    if (token.value === current) group.value = renamed
+    knownGroups.value = {
+      ...knownGroups.value,
+      [current]: { id: renamed.id, name: renamed.name },
+    }
+    persist()
+    return renamed
+  }
+
   /** Nouveau lien pour le groupe courant : l'ancien ne marche plus, nulle part. */
   async function regenerateLink(): Promise<string> {
     const old = token.value
@@ -266,6 +283,7 @@ export const useSessionStore = defineStore('session', () => {
     forgetGroup,
     createGroup,
     startGroup,
+    renameGroup,
     regenerateLink,
     chooseMember,
     joinAs,

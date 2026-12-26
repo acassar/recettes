@@ -105,7 +105,8 @@ custom_components/
   envoyé par le client : la limite par IP ne vaut que derrière Caddy.
 - **Plusieurs groupes** : l'appareil retient les liens des groupes ouverts. On
   crée un groupe depuis l'app (il faut déjà être dans un groupe ; on y est
-  ajouté avec le même prénom), on le renomme, on change son lien
+  ajouté avec le même prénom), on renomme le groupe actuel
+  (`PATCH /api/groups/current`, pour tout le monde), on change son lien
   (`POST /api/groups/current/token` : l'ancien lien cesse de marcher partout).
 - **Agir sur un autre groupe** (partager ou copier une recette) demande son
   lien secret : le front l'envoie dans le corps de la requête

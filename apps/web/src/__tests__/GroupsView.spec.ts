@@ -69,6 +69,49 @@ describe('Groupes', () => {
     expect(wrapper.findAll('.groups__name').map((n) => n.text())).toContain('Amis')
   })
 
+  it('renomme le groupe actuel', async () => {
+    const fetch = mockFetch((_url, init) => ({
+      body: init.method === 'PATCH' ? { ...group, name: 'Chez nous' } : group,
+    }))
+    const { wrapper } = await mountView()
+    const buttons = wrapper.findAll('.groups__action').filter((b) => b.text() === 'Renommer')
+    expect(buttons).toHaveLength(1)
+    await buttons[0]!.trigger('click')
+    const input = wrapper.find<HTMLInputElement>('#group-rename')
+    expect(input.element.value).toBe('Maison')
+
+    await input.setValue('  ')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.find('[role="alert"]').text()).toBe('Le nom du groupe est obligatoire')
+
+    await input.setValue(' Chez nous ')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    const [url, init] = fetch.mock.calls.at(-1)!
+    expect(url).toBe('/api/groups/current')
+    expect(init?.body).toBe(JSON.stringify({ name: 'Chez nous' }))
+    expect(wrapper.find('[role="status"]').text()).toContain('« Chez nous »')
+    expect(wrapper.find('.groups__card--current .groups__name').text()).toBe('Chez nous')
+    expect(useSessionStore().group?.name).toBe('Chez nous')
+    expect(localStorage.getItem(STORAGE_KEY)).toContain('Chez nous')
+  })
+
+  it('garde le formulaire ouvert si le renommage échoue', async () => {
+    mockFetch((_url, init) =>
+      init.method === 'PATCH' ? { status: 500, body: { message: 'Raté' } } : { body: group },
+    )
+    const { wrapper } = await mountView()
+    await wrapper
+      .findAll('.groups__action')
+      .find((b) => b.text() === 'Renommer')!
+      .trigger('click')
+    await wrapper.find('#group-rename').setValue('Chez nous')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toBe('Raté')
+    expect(wrapper.find('.groups__card--current .groups__name').text()).toBe('Maison')
+  })
+
   it('demande confirmation avant de changer le lien', async () => {
     const fetch = mockFetch((_url, init) =>
       init.method === 'POST' ? { body: { token: 'neuf' } } : { body: group },

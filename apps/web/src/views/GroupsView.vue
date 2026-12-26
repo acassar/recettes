@@ -19,6 +19,13 @@ const createError = ref<string | null>(null)
 
 const confirmingNewLink = ref(false)
 
+const renaming = ref(false)
+const renamedTo = ref('')
+const renameError = ref<string | null>(null)
+
+/** Place le curseur dans le champ dès qu'il apparaît. */
+const vFocus = { mounted: (el: HTMLElement) => el.focus() }
+
 function linkOf(token: string): string {
   return `${window.location.origin}/g/${token}`
 }
@@ -82,6 +89,32 @@ async function create() {
   }
 }
 
+function startRename(g: DeviceGroup) {
+  renamedTo.value = g.name
+  renameError.value = null
+  confirmingNewLink.value = false
+  renaming.value = true
+}
+
+async function rename() {
+  renameError.value = null
+  const parsed = groupNameSchema.safeParse(renamedTo.value)
+  if (!parsed.success) {
+    renameError.value = parsed.error.issues[0]?.message ?? 'Nom invalide'
+    return
+  }
+  busy.value = true
+  try {
+    const renamed = await session.renameGroup(parsed.data)
+    renaming.value = false
+    say(`Le groupe s’appelle maintenant « ${renamed.name} ».`)
+  } catch (e) {
+    renameError.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
+  } finally {
+    busy.value = false
+  }
+}
+
 async function regenerate() {
   busy.value = true
   try {
@@ -135,9 +168,44 @@ async function regenerate() {
             {{ g.token === session.token ? 'Groupe actuel' : 'Ouvrir' }}
           </span>
         </button>
-        <div class="groups__actions">
+        <form
+          v-if="g.token === session.token && renaming"
+          class="groups__rename"
+          novalidate
+          @submit.prevent="rename"
+        >
+          <label for="group-rename" class="groups__label">Nouveau nom du groupe</label>
+          <input
+            id="group-rename"
+            v-model="renamedTo"
+            v-focus
+            class="field"
+            autocomplete="off"
+            :aria-invalid="renameError ? 'true' : undefined"
+            aria-describedby="group-rename-error"
+          />
+          <p v-if="renameError" id="group-rename-error" class="error" role="alert">
+            {{ renameError }}
+          </p>
+          <p class="muted groups__hint">
+            Le nom change pour tout le groupe, le lien reste le même.
+          </p>
+          <div class="groups__actions">
+            <button type="button" class="groups__action" @click="renaming = false">Annuler</button>
+            <button type="submit" class="btn" :disabled="busy">Enregistrer</button>
+          </div>
+        </form>
+        <div v-else class="groups__actions">
           <button type="button" class="groups__action" @click="shareLink(g)">
             Envoyer le lien
+          </button>
+          <button
+            v-if="g.token === session.token && !confirmingNewLink"
+            type="button"
+            class="groups__action"
+            @click="startRename(g)"
+          >
+            Renommer
           </button>
           <button
             v-if="g.token === session.token && !confirmingNewLink"
@@ -291,11 +359,12 @@ async function regenerate() {
 
 .groups__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .groups__actions > * {
-  flex: 1;
+  flex: 1 1 auto;
 }
 
 .groups__action {
@@ -321,6 +390,10 @@ async function regenerate() {
 
 .groups__create {
   padding: 16px;
+}
+
+.groups__create,
+.groups__rename {
   display: flex;
   flex-direction: column;
   gap: 10px;
