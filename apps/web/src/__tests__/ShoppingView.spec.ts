@@ -6,6 +6,7 @@ import type { RestrictedListDto, ShoppingListDto } from '@recettes/shared'
 import { routes } from '@/router'
 import { STORAGE_KEY, useSessionStore } from '@/stores/session'
 import AddToShoppingButton from '@/components/AddToShoppingButton.vue'
+import { useConfirm } from '@/composables/useConfirm'
 import ShoppingView from '@/views/ShoppingView.vue'
 import { group, mockFetch as mockServer } from './helpers'
 
@@ -455,5 +456,43 @@ describe('Ajouter aux courses', () => {
     expect(wrapper.find('button').text()).toBe('Dans la liste de courses')
     await (wrapper.setProps as (props: object) => Promise<void>)({ recipeId: 'r2' })
     expect(wrapper.find('button').text()).toBe('Ajouter aux courses')
+  })
+
+  it('demande avant de retirer une recette', async () => {
+    const fetch = mockFetch((url) => ({
+      body: url.startsWith('/api/shopping-list') ? list : group,
+    }))
+    const wrapper = await mountWithSession(ShoppingView)
+    const { request, answer } = useConfirm()
+    const deletes = () => fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE')
+    await wrapper.get('.shop__chip-remove').trigger('click')
+    expect(request.value?.title).toBe('Retirer « Gratin de poireaux » ?')
+    answer(false)
+    await flushPromises()
+    expect(deletes()).toHaveLength(0)
+    await wrapper.get('.shop__chip-remove').trigger('click')
+    answer(true)
+    await flushPromises()
+    expect(deletes().map(([url]) => url)).toEqual(['/api/shopping-list/recipes/r1'])
+  })
+
+  it('oublie la question si la liste est supprimée ailleurs', async () => {
+    localStorage.setItem('recettes.shopping.selected', '{"m1":"l2"}')
+    const l2 = { ...list, id: 'l2', memberIds: ['m1', 'm2'] }
+    let gone = false
+    const fetch = mockServer((url) => {
+      if (url === '/api/shopping-lists')
+        return { body: gone ? [] : [{ id: 'l2', memberIds: ['m1', 'm2'] }] }
+      return { body: url.startsWith('/api/shopping-list') ? (gone ? list : l2) : group }
+    })
+    const wrapper = await mountWithSession(ShoppingView)
+    const { request } = useConfirm()
+    await wrapper.get('.shop__chip-remove').trigger('click')
+    expect(request.value).not.toBeNull()
+    gone = true
+    socket.fire('closed')
+    await flushPromises()
+    expect(request.value).toBeNull()
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
   })
 })

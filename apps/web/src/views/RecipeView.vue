@@ -22,6 +22,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import GroupTitle from '@/components/sharing/GroupTitle.vue'
 import RecipeLinks from '@/components/sharing/RecipeLinks.vue'
 import SendRecipePanel from '@/components/sharing/SendRecipePanel.vue'
+import { useConfirm } from '@/composables/useConfirm'
 import { useRecipesStore } from '@/stores/recipes'
 import { useSessionStore } from '@/stores/session'
 import {
@@ -227,7 +228,15 @@ async function addNote() {
   }
 }
 
+const { confirm } = useConfirm()
+
 async function deleteNote(note: RecipeNoteDto) {
+  const confirmed = await confirm({
+    title: note.member ? `Supprimer la note de ${note.member.name} ?` : 'Supprimer cette note ?',
+    text: `« ${note.text} »`,
+    action: 'Supprimer',
+  })
+  if (!confirmed) return
   noteError.value = null
   try {
     await api(`/recipes/${props.id}/notes/${note.id}`, { method: 'DELETE' })
