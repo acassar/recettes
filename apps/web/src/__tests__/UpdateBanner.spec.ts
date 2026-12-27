@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 /** Faux `navigator.serviceWorker`, contrôlant déjà la page ou non. */
-function fakeServiceWorker(controlled: boolean) {
+function fakeServiceWorker(controlled: boolean, installed = controlled) {
   const update = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
   const sw = Object.assign(new EventTarget(), {
     controller: controlled ? {} : null,
-    getRegistration: async () => ({ update }),
+    getRegistration: async () => ({ update, active: installed ? {} : null }),
   })
   Object.defineProperty(navigator, 'serviceWorker', { value: sw, configurable: true })
   return { update, takeOver: () => sw.dispatchEvent(new Event('controllerchange')) }
@@ -15,19 +16,24 @@ function fakeServiceWorker(controlled: boolean) {
 
 /** Monte l'app sur un écran ordinaire ; les modules sont neufs à chaque test. */
 async function mountApp() {
-  const { watchForUpdate } = await import('@/pwa/update')
+  const { watchForUpdate, holdUpdate, useHoldUpdate } = await import('@/pwa/update')
   const { default: App } = await import('@/App.vue')
   const Page = { template: '<p>écran</p>' }
+  const typing = ref(true)
+  const Form = defineComponent({
+    setup: () => useHoldUpdate(() => typing.value),
+    template: '<p>formulaire</p>',
+  })
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: Page },
-      { path: '/ajouter', component: Page, meta: { form: true } },
+      { path: '/ajouter', component: Form },
     ],
   })
   await router.push('/')
   watchForUpdate()
-  return { router, wrapper: mount(App, { global: { plugins: [router] } }) }
+  return { router, typing, holdUpdate, wrapper: mount(App, { global: { plugins: [router] } }) }
 }
 
 const BANNER = 'Nouvelle version disponible'
@@ -60,11 +66,37 @@ describe('bandeau de mise à jour', () => {
     expect(wrapper.text()).toContain(BANNER)
   })
 
-  it("attend la fin de la saisie d'une recette", async () => {
+  it('voit une mise à jour après un rechargement forcé, où la page n’est pas contrôlée', async () => {
+    const { takeOver } = fakeServiceWorker(false, true)
+    const { wrapper } = await mountApp()
+    takeOver()
+    await flushPromises()
+    expect(wrapper.text()).toContain(BANNER)
+  })
+
+  it("attend la fin d'un envoi, même après avoir quitté l'écran", async () => {
     const { takeOver } = fakeServiceWorker(true)
-    const { wrapper, router } = await mountApp()
+    const { wrapper, holdUpdate } = await mountApp()
+    const release = holdUpdate()
+    takeOver()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(BANNER)
+    release()
+    await flushPromises()
+    expect(wrapper.text()).toContain(BANNER)
+  })
+
+  it("attend la fin d'une saisie", async () => {
+    const { takeOver } = fakeServiceWorker(true)
+    const { wrapper, router, typing } = await mountApp()
     await router.push('/ajouter')
     takeOver()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(BANNER)
+    typing.value = false
+    await flushPromises()
+    expect(wrapper.text()).toContain(BANNER)
+    typing.value = true
     await flushPromises()
     expect(wrapper.text()).not.toContain(BANNER)
     await router.push('/')

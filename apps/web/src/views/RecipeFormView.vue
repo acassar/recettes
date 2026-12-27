@@ -33,12 +33,15 @@ import {
   type RecipeDraft,
 } from '@/recipes/draft'
 import { shrinkPhoto } from '@/recipes/photo'
+import { holdUpdate, useHoldUpdate } from '@/pwa/update'
 import { useSessionStore } from '@/stores/session'
 
 /** Sans `id` : nouvelle recette. Avec : modification. */
 const props = defineProps<{ id?: string }>()
 const router = useRouter()
 const session = useSessionStore()
+// Une modification n'a pas de brouillon : recharger la page la perdrait.
+useHoldUpdate()
 
 interface IngredientRow {
   key: number
@@ -583,6 +586,8 @@ async function save() {
     return
   }
   saving.value = true
+  // L'envoi (photo comprise) continue si on quitte l'écran : pas de rechargement avant la fin.
+  const releaseUpdate = holdUpdate()
   // On peut changer d'écran pendant l'envoi : seul le brouillon envoyé sera effacé.
   const savedDraft = draftGroupId.value
   const draftSettled = savedDraft ? startDraftSave(savedDraft) : null
@@ -590,6 +595,7 @@ async function save() {
   if (photo && photo.size > MAX_PHOTO_BYTES) {
     saving.value = false
     draftSettled?.()
+    releaseUpdate()
     await showError('Cette photo est trop lourde (15 Mo au plus).')
     return
   }
@@ -620,6 +626,7 @@ async function save() {
     }
   } finally {
     draftSettled?.()
+    releaseUpdate()
     saving.value = false
   }
 }

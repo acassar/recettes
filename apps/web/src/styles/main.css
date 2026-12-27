@@ -69,6 +69,11 @@ textarea {
   outline-offset: 2px;
 }
 
+/* Le bandeau de mise à jour reste en haut : le défilement automatique s'arrête dessous. */
+html:has(.update__bar) {
+  scroll-padding-top: calc(68px + env(safe-area-inset-top));
+}
+
 /* Une colonne étroite, centrée sur ordinateur : l'app vise d'abord le téléphone. */
 .page {
   width: 100%;

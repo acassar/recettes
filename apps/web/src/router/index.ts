@@ -6,8 +6,6 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Accessible sans avoir choisi de groupe ni de personne. */
     public?: boolean
-    /** Longue saisie en cours : pas de bandeau de mise à jour, qui recharge la page. */
-    form?: boolean
   }
 }
 
@@ -37,12 +35,7 @@ export const routes: RouteRecordRaw[] = [
     children: [
       { path: '', name: 'home', component: () => import('@/views/HomeView.vue') },
       { path: 'recherche', name: 'search', component: () => import('@/views/SearchView.vue') },
-      {
-        path: 'ajouter',
-        name: 'add',
-        component: () => import('@/views/RecipeFormView.vue'),
-        meta: { form: true },
-      },
+      { path: 'ajouter', name: 'add', component: () => import('@/views/RecipeFormView.vue') },
       { path: 'courses', name: 'shopping', component: () => import('@/views/ShoppingView.vue') },
       { path: 'favoris', name: 'favorites', component: () => import('@/views/FavoritesView.vue') },
       { path: 'groupes', name: 'groups', component: () => import('@/views/GroupsView.vue') },
@@ -57,7 +50,6 @@ export const routes: RouteRecordRaw[] = [
         name: 'edit',
         component: () => import('@/views/RecipeFormView.vue'),
         props: true,
-        meta: { form: true },
       },
       { path: 'catalogue', name: 'catalog', component: () => import('@/views/CatalogView.vue') },
       { path: 'corbeille', name: 'trash', component: () => import('@/views/TrashView.vue') },
