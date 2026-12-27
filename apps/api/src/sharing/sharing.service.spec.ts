@@ -20,6 +20,8 @@ import {
   tags,
 } from '../db/schema.js'
 import { GroupsService, type GroupRow } from '../groups/groups.service.js'
+import type { ShoppingGateway } from '../shopping/shopping.gateway.js'
+import { ShoppingService } from '../shopping/shopping.service.js'
 import { SharingService } from './sharing.service.js'
 
 /** Recette minimale telle que la crée le module recettes : avec la ligne de son groupe. */
@@ -45,13 +47,17 @@ describe('SharingService', () => {
   let config: AppConfig
   let nous: GroupRow
   let club: GroupRow
+  const broadcastList = vi.fn<ShoppingGateway['broadcastList']>()
 
   beforeEach(() => {
+    broadcastList.mockClear()
     db = openReadyDatabase(':memory:')
     const dataDir = mkdtempSync(join(tmpdir(), 'recettes-sharing-'))
     config = loadConfig({ DATA_DIR: dataDir })
     groupsService = new GroupsService(db)
-    sharing = new SharingService(db, config, groupsService)
+    sharing = new SharingService(db, config, groupsService, new ShoppingService(db), {
+      broadcastList,
+    } as unknown as ShoppingGateway)
     nous = groupsService.createGroup('Maison')
     club = groupsService.createGroup('Club')
   })
@@ -292,6 +298,31 @@ describe('SharingService', () => {
       const favs = db.select().from(favorites).all()
       expect(favs.find((f) => f.memberId === alice.id)?.recipeId).toBe(mine!.id)
       expect(favs.find((f) => f.memberId === david.id)?.recipeId).toBe(recipe.id)
+    })
+
+    it('prévient les listes de courses ouvertes du nouvel id', () => {
+      const recipe = insertRecipe(db, nous)
+      share(recipe.id, club, 1000)
+      for (const [group, archivedAt] of [
+        [nous, null],
+        [nous, new Date()],
+        [club, null],
+      ] as const) {
+        const list = db
+          .insert(shoppingLists)
+          .values({ groupId: group.id, name: 'Courses', archivedAt })
+          .returning()
+          .get()
+        db.insert(shoppingListRecipes)
+          .values({ listId: list.id, recipeId: recipe.id, servings: 4 })
+          .run()
+      }
+      sharing.leave(nous, recipe.id, undefined)
+      const mine = titles(nous)[0]!.id
+      expect(broadcastList).toHaveBeenCalledExactlyOnceWith(
+        nous.id,
+        expect.objectContaining({ recipes: [expect.objectContaining({ recipeId: mine })] }),
+      )
     })
 
     it('ne change pas de propriétaire quand un groupe invité la supprime', () => {

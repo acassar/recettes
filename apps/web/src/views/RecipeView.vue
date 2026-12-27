@@ -41,6 +41,7 @@ const sending = ref(false)
 
 /** Après « Délier », le groupe courant peut avoir une nouvelle recette (copie). */
 function onUnlinked(recipeId: string) {
+  refreshSummaries()
   if (recipeId !== props.id) void router.replace({ name: 'recipe', params: { id: recipeId } })
   // Même recette, mais plus liée : son nom dans le groupe est devenu son titre.
   else void load(recipeId)
@@ -282,6 +283,28 @@ const otherGroupNames = computed(() => {
     .join(', ')
 })
 
+/** L'accueil, la recherche et les favoris gardent la liste en mémoire. */
+function refreshSummaries() {
+  if (recipesStore.loaded) void recipesStore.load(true)
+}
+
+/** Relit les groupes avant de demander : la recette a pu être partagée entre-temps. */
+async function askTrash() {
+  const id = props.id
+  actionError.value = null
+  trashing.value = true
+  try {
+    const { groups } = await api<RecipeDto>(`/recipes/${encodeURIComponent(id)}`)
+    if (id !== props.id || !recipe.value) return
+    recipe.value.groups = groups
+    confirmingTrash.value = true
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Une erreur est survenue.'
+  } finally {
+    trashing.value = false
+  }
+}
+
 async function moveToTrash(scope: 'group' | 'everywhere') {
   actionError.value = null
   trashing.value = true
@@ -289,6 +312,7 @@ async function moveToTrash(scope: 'group' | 'everywhere') {
     const path = `/recipes/${encodeURIComponent(props.id)}`
     if (scope === 'group') await api(`${path}/leave`, { method: 'POST' })
     else await api(path, { method: 'DELETE' })
+    refreshSummaries()
     await router.push({ name: 'trash' })
   } catch (error) {
     actionError.value = error instanceof Error ? error.message : 'Une erreur est survenue.'
@@ -301,6 +325,7 @@ async function restore() {
   actionError.value = null
   try {
     recipe.value = await api<RecipeDto>(`/recipes/${props.id}/restore`, { method: 'POST' })
+    refreshSummaries()
   } catch (error) {
     actionError.value = error instanceof Error ? error.message : 'Une erreur est survenue.'
   }
@@ -517,7 +542,8 @@ function back() {
           v-if="!confirmingTrash"
           type="button"
           class="recipe__trash-btn"
-          @click="confirmingTrash = true"
+          :disabled="trashing"
+          @click="askTrash"
         >
           <AppIcon name="trash" :size="18" />
           Mettre à la corbeille

@@ -33,6 +33,8 @@ import {
   shoppingLists,
 } from '../db/schema.js'
 import { GroupsService, type GroupRow } from '../groups/groups.service.js'
+import { ShoppingGateway } from '../shopping/shopping.gateway.js'
+import { ShoppingService } from '../shopping/shopping.service.js'
 
 type RecipeRow = typeof recipes.$inferSelect
 /** Le client d'une transaction Drizzle a les mêmes requêtes que la base. */
@@ -51,6 +53,8 @@ export class SharingService {
     @Inject(DB) private readonly db: Db,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly groupsService: GroupsService,
+    private readonly shopping: ShoppingService,
+    private readonly gateway: ShoppingGateway,
   ) {}
 
   /** Recette non supprimée et visible dans le groupe, sinon 404. */
@@ -131,7 +135,7 @@ export class SharingService {
    */
   unlink(group: GroupRow, recipeId: string): UnlinkedRecipeDto {
     const recipe = this.getVisible(group, recipeId)
-    return this.db.transaction((tx) => {
+    const { copyId, currentIsOwner } = this.db.transaction((tx) => {
       const others = this.linkedGroups(tx, recipe.id).filter((g) => g.id !== group.id)
       if (!others.length) {
         throw new BadRequestException("Cette recette n'est partagée avec aucun autre groupe.")
@@ -143,8 +147,10 @@ export class SharingService {
       const copyId = this.copyRecipe(tx, recipe, newOwnerId, { keepHistory: true })
 
       this.moveGroups(tx, recipe, copyId, movedGroupIds)
-      return { recipeId: currentIsOwner ? recipe.id : copyId }
+      return { copyId, currentIsOwner }
     })
+    this.broadcastListsWith(copyId)
+    return { recipeId: currentIsOwner ? recipe.id : copyId }
   }
 
   /**
@@ -156,7 +162,7 @@ export class SharingService {
    */
   leave(group: GroupRow, recipeId: string, memberId: string | undefined): void {
     const recipe = this.getVisible(group, recipeId)
-    this.db.transaction((tx) => {
+    const trashedId = this.db.transaction((tx) => {
       const [heir] = this.linkedGroups(tx, recipe.id).filter((g) => g.id !== group.id)
       if (!heir) {
         throw new BadRequestException("Cette recette n'est partagée avec aucun autre groupe.")
@@ -179,7 +185,22 @@ export class SharingService {
           .where(eq(recipes.id, recipe.id))
           .run()
       }
+      return copyId
     })
+    this.broadcastListsWith(trashedId)
+  }
+
+  /** Listes de courses ouvertes ailleurs : elles doivent connaître le nouvel id de la recette. */
+  private broadcastListsWith(recipeId: string): void {
+    const lists = this.db
+      .select({ list: shoppingLists })
+      .from(shoppingLists)
+      .innerJoin(shoppingListRecipes, eq(shoppingListRecipes.listId, shoppingLists.id))
+      .where(and(eq(shoppingListRecipes.recipeId, recipeId), isNull(shoppingLists.archivedAt)))
+      .all()
+    for (const { list } of lists) {
+      this.gateway.broadcastList(list.groupId, this.shopping.toDto(list))
+    }
   }
 
   /** Fait passer des groupes sur la copie : liens, favoris, courses et noms propres. */
