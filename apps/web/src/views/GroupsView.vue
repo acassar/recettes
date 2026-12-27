@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { groupPrivateNameInputSchema, groupNameSchema } from '@recettes/shared'
 import AppIcon from '@/components/AppIcon.vue'
+import { useHoldUpdate } from '@/pwa/update'
 import { groupDisplayName, useSessionStore, type DeviceGroup } from '@/stores/session'
 
 const session = useSessionStore()
@@ -28,6 +29,10 @@ const privateNameError = ref<string | null>(null)
 const renaming = ref(false)
 const renamedTo = ref('')
 const renameError = ref<string | null>(null)
+
+useHoldUpdate(
+  () => renaming.value || namingPrivately.value || (creating.value && newName.value !== ''),
+)
 
 /** Place le curseur dans le champ dès qu'il apparaît. */
 const vFocus = { mounted: (el: HTMLElement) => el.focus() }

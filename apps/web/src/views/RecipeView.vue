@@ -22,6 +22,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import GroupTitle from '@/components/sharing/GroupTitle.vue'
 import RecipeLinks from '@/components/sharing/RecipeLinks.vue'
 import SendRecipePanel from '@/components/sharing/SendRecipePanel.vue'
+import { useHoldUpdate } from '@/pwa/update'
 import { useConfirm } from '@/composables/useConfirm'
 import { useRecipesStore } from '@/stores/recipes'
 import { useSessionStore } from '@/stores/session'
@@ -203,6 +204,7 @@ const signature = computed(() => {
 
 /* Notes du groupe */
 const noteText = ref('')
+useHoldUpdate(() => noteText.value.trim() !== '')
 const noteError = ref<string | null>(null)
 const savingNote = ref(false)
 

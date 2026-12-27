@@ -19,6 +19,7 @@ import {
 } from '@recettes/shared'
 import { ApiError, api } from '@/api/client'
 import { SHORT_MONTHS } from '@/recipes/format'
+import { useHoldUpdate } from '@/pwa/update'
 import { useRecipesStore } from '@/stores/recipes'
 
 /** Fiche d'un ingrédient du catalogue commun : ajout (`ingredient` à `null`) ou modification. */
@@ -38,6 +39,7 @@ const emit = defineEmits<{
 /** Enregistrement en cours : la fiche doit rester ouverte pour en montrer le résultat. */
 const busy = defineModel<boolean>('busy', { required: true })
 const recipes = useRecipesStore()
+useHoldUpdate()
 
 /** Fiche à l'ouverture : on n'envoie que ce qui a changé depuis. */
 const original = props.ingredient

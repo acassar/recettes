@@ -1,4 +1,5 @@
 import { GROUP_TOKEN_HEADER, MEMBER_ID_HEADER } from '@recettes/shared'
+import { holdUpdate } from '@/pwa/update'
 
 /** Identité envoyée avec chaque requête ; tenue à jour par le store de session. */
 const credentials: { token: string | null; memberId: string | null } = {
@@ -21,8 +22,22 @@ export class ApiError extends Error {
   }
 }
 
-/** Appelle l'API (`/api/...`) en JSON, avec le jeton du groupe et le membre courant. */
+/**
+ * Appelle l'API (`/api/...`) en JSON, avec le jeton du groupe et le membre courant.
+ * Pendant une écriture, la mise à jour de l'app attend : recharger la couperait,
+ * ou perdrait sa réponse (le nouveau lien d'un groupe, par exemple).
+ */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (!init.method || init.method === 'GET') return request<T>(path, init)
+  const release = holdUpdate()
+  try {
+    return await request<T>(path, init)
+  } finally {
+    release()
+  }
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
   const headers = new Headers(init.headers)
   // Un FormData (envoi de photo) fixe lui-même son en-tête multipart.
   const isForm = init.body instanceof FormData
