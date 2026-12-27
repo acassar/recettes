@@ -22,6 +22,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import IngredientPicker from '@/components/IngredientPicker.vue'
 import ReplaceableIngredient from '@/components/ReplaceableIngredient.vue'
 import UnitSelect from '@/components/UnitSelect.vue'
+import { useConfirm } from '@/composables/useConfirm'
 import { isSeasonalProduce } from '@/recipes/format'
 import {
   draftSaveSettled,
@@ -42,6 +43,7 @@ const router = useRouter()
 const session = useSessionStore()
 // Une modification n'a pas de brouillon : recharger la page la perdrait.
 useHoldUpdate()
+const { confirm } = useConfirm()
 
 interface IngredientRow {
   key: number
@@ -360,9 +362,18 @@ function catalogIngredient(i: RecipeDto['ingredients'][number]): IngredientDto |
   )
 }
 
-/* Ingrédients et étapes */
-function removeRow(index: number) {
-  rows.value.splice(index, 1)
+/* Ingrédients et étapes : une ligne encore vide part sans question. */
+async function removeRow(row: IngredientRow) {
+  const name = row.ingredient?.name ?? row.search.trim()
+  if (name || row.quantity.trim() || row.note.trim()) {
+    const confirmed = await confirm({
+      title: name ? `Retirer « ${name} » ?` : 'Retirer cet ingrédient ?',
+      text: 'Sa quantité et ses précisions seront perdues.',
+      action: 'Retirer',
+    })
+    if (!confirmed) return
+  }
+  rows.value = rows.value.filter((r) => r.key !== row.key)
   if (!rows.value.length) rows.value.push(emptyRow())
 }
 
@@ -372,8 +383,18 @@ function moveStep(index: number, delta: number) {
   if (step) list.splice(index + delta, 0, step)
 }
 
-function removeStep(index: number) {
-  steps.value.splice(index, 1)
+async function removeStep(key: number) {
+  const index = steps.value.findIndex((s) => s.key === key)
+  const text = steps.value[index]?.text.trim()
+  if (text) {
+    const confirmed = await confirm({
+      title: `Supprimer l'étape ${index + 1} ?`,
+      text: `« ${text} »`,
+      action: 'Supprimer',
+    })
+    if (!confirmed) return
+  }
+  steps.value = steps.value.filter((s) => s.key !== key)
   if (!steps.value.length) steps.value.push({ key: nextKey++, text: '' })
 }
 
@@ -403,7 +424,8 @@ function setPhoto(file: File) {
   removePhoto.value = false
 }
 
-function clearPhoto() {
+async function clearPhoto() {
+  if (!(await confirm({ title: 'Retirer la photo ?', action: 'Retirer' }))) return
   if (newPhotoPreview.value) URL.revokeObjectURL(newPhotoPreview.value)
   newPhoto.value = null
   newPhotoPreview.value = null
@@ -848,7 +870,7 @@ function cancel() {
                 type="button"
                 class="form__icon-btn"
                 :aria-label="`Retirer l'ingrédient ${index + 1}`"
-                @click="removeRow(index)"
+                @click="removeRow(row)"
               >
                 <AppIcon name="close" :size="18" />
               </button>
@@ -928,7 +950,7 @@ function cancel() {
                 type="button"
                 class="form__icon-btn"
                 :aria-label="`Supprimer l'étape ${index + 1}`"
-                @click="removeStep(index)"
+                @click="removeStep(step.key)"
               >
                 <AppIcon name="close" :size="18" />
               </button>

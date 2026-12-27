@@ -239,6 +239,8 @@ recette), plus groupes et courses. Couleurs et typo reprises dans
   l'appareil, un par groupe (`apps/web/src/recipes/draft.ts` : texte dans
   `localStorage`, photo dans IndexedDB), jusqu'à l'enregistrement ou « Tout
   effacer ». La modification d'une recette existante n'a pas de brouillon.
+- **Confirmations** : `useConfirm()` pose la question avant une suppression et
+  `ConfirmDialog` (dans `App.vue`) l'affiche ; pas de `window.confirm`.
 
 ### Feuille de route
 

@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { UNITS } from '@recettes/shared'
 import { routes } from '@/router'
+import { useConfirm } from '@/composables/useConfirm'
 import RecipeFormView from '@/views/RecipeFormView.vue'
 // Écran d'arrivée après l'enregistrement : chargé d'avance, sinon son premier import dépasse l'attente.
 import '@/views/RecipeView.vue'
@@ -487,6 +488,77 @@ describe('Formulaire de recette', () => {
       await wrapper.setProps({ id: undefined })
       await flushPromises()
       expect((titleOf(wrapper).element as HTMLInputElement).value).toBe('Cookies')
+      wrapper.unmount()
+    })
+  })
+
+  describe('confirmations', () => {
+    const { request, answer } = useConfirm()
+    const reply = async (confirmed: boolean) => {
+      answer(confirmed)
+      await flushPromises()
+    }
+
+    it('demande avant de supprimer une étape ou un ingrédient rempli', async () => {
+      mockGroupFetch((url) => (url === '/api/ingredients' ? { body: catalog } : { body: recipe() }))
+      const { wrapper } = await mountView('r1')
+      const count = (selector: string) => wrapper.findAll(selector).length
+      const steps = count('.form__step')
+      const rows = count('.form__row')
+      const first = recipe()
+
+      await wrapper.get('[aria-label="Supprimer l\'étape 1"]').trigger('click')
+      expect(request.value).toMatchObject({
+        title: "Supprimer l'étape 1 ?",
+        text: `« ${first.steps[0]} »`,
+      })
+      await reply(false)
+      expect(count('.form__step')).toBe(steps)
+      await wrapper.get('[aria-label="Supprimer l\'étape 1"]').trigger('click')
+      await reply(true)
+      expect(
+        wrapper
+          .findAll('.form__step textarea')
+          .map((t) => (t.element as HTMLTextAreaElement).value),
+      ).not.toContain(first.steps[0])
+
+      await wrapper.get('[aria-label="Retirer l\'ingrédient 1"]').trigger('click')
+      expect(request.value?.title).toBe(`Retirer « ${first.ingredients[0]!.name} » ?`)
+      await reply(false)
+      expect(count('.form__row')).toBe(rows)
+      await wrapper.get('[aria-label="Retirer l\'ingrédient 1"]').trigger('click')
+      await reply(true)
+      expect(
+        (wrapper.get('[aria-label="Ingrédient 1"]').element as HTMLInputElement).value,
+      ).not.toBe(first.ingredients[0]!.name)
+      wrapper.unmount()
+    })
+
+    it('retire sans question une ligne encore vide', async () => {
+      mockGroupFetch(() => ({ body: catalog }))
+      const { wrapper } = await mountView()
+      const add = (text: string) => wrapper.findAll('button').find((b) => b.text() === text)!
+      await add('Ajouter une étape').trigger('click')
+      await add('Ajouter un ingrédient').trigger('click')
+      await wrapper.get('[aria-label="Supprimer l\'étape 2"]').trigger('click')
+      await wrapper.get('[aria-label="Retirer l\'ingrédient 2"]').trigger('click')
+      expect(request.value).toBeNull()
+      expect(wrapper.findAll('.form__step')).toHaveLength(1)
+      expect(wrapper.findAll('.form__row')).toHaveLength(1)
+      wrapper.unmount()
+    })
+
+    it('demande avant de retirer la photo', async () => {
+      mockGroupFetch((url) =>
+        url === '/api/ingredients'
+          ? { body: catalog }
+          : { body: recipe({ photoUrl: '/api/photos/p.webp' }) },
+      )
+      const { wrapper } = await mountView('r1')
+      await wrapper.get('.form__photo-remove').trigger('click')
+      expect(wrapper.find('.form__photo img').exists()).toBe(true)
+      await reply(true)
+      expect(wrapper.find('.form__photo img').exists()).toBe(false)
       wrapper.unmount()
     })
   })

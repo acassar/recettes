@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { routes } from '@/router'
+import { useConfirm } from '@/composables/useConfirm'
 import RecipeView from '@/views/RecipeView.vue'
 import { STORAGE_KEY, useSessionStore } from '@/stores/session'
 import { useRecipesStore } from '@/stores/recipes'
@@ -346,5 +347,24 @@ describe('Fiche recette', () => {
     mockGroupFetch(() => ({ body: recipe({ seasonMonths: [] }) }))
     const { wrapper } = await mountView()
     expect(wrapper.text()).not.toContain('De saison')
+  })
+
+  it('demande avant de supprimer une note', async () => {
+    const fetch = mockGroupFetch((_url, init) =>
+      init.method === 'DELETE' ? { status: 204 } : { body: recipe() },
+    )
+    const { wrapper } = await mountView()
+    const { request, answer } = useConfirm()
+    const deletes = () => fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE')
+    await wrapper.get('.recipe__note-delete').trigger('click')
+    expect(request.value?.text).toBe('« Une pointe de muscade. »')
+    answer(false)
+    await flushPromises()
+    expect(deletes()).toHaveLength(0)
+    await wrapper.get('.recipe__note-delete').trigger('click')
+    answer(true)
+    await flushPromises()
+    expect(deletes()).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('Une pointe de muscade.')
   })
 })
