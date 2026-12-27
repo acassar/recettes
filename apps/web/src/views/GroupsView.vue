@@ -123,8 +123,8 @@ async function rename() {
   }
 }
 
-function startPrivateName(g: DeviceGroup) {
-  privateName.value = g.privateName ?? ''
+function startPrivateName() {
+  privateName.value = session.group?.privateName ?? ''
   privateNameError.value = null
   confirmingNewLink.value = false
   namingPrivately.value = true
@@ -286,7 +286,7 @@ async function regenerate() {
             v-if="g.token === session.token && !confirmingNewLink"
             type="button"
             class="groups__action"
-            @click="startPrivateName(g)"
+            @click="startPrivateName"
           >
             Nom privé
           </button>
