@@ -96,14 +96,26 @@ export class GroupsService {
     return member?.groupId === groupId ? member : undefined
   }
 
-  toDto(group: GroupRow): GroupDto {
+  /** Libellé privé du groupe pour une personne ; `null` : elle revoit le nom public. */
+  setLabel(group: GroupRow, memberId: string, label: string | null): GroupDto {
+    this.db.update(members).set({ groupLabel: label }).where(eq(members.id, memberId)).run()
+    return this.toDto(group, memberId)
+  }
+
+  /** `memberId` : personne qui regarde, la seule dont le libellé privé est renvoyé. */
+  toDto(group: GroupRow, memberId?: string): GroupDto {
     const rows = this.db
       .select()
       .from(members)
       .where(eq(members.groupId, group.id))
       .orderBy(asc(members.createdAt))
       .all()
-    return { id: group.id, name: group.name, members: rows.map(toMemberDto) }
+    return {
+      id: group.id,
+      name: group.name,
+      label: rows.find((m) => m.id === memberId)?.groupLabel ?? null,
+      members: rows.map(toMemberDto),
+    }
   }
 
   /** Ajoute une personne au groupe ; un prénom déjà pris (casse ignorée) est refusé. */

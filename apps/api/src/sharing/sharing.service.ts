@@ -107,7 +107,9 @@ export class SharingService {
     }
 
     const copyId = this.db.transaction((tx) => {
-      const id = this.copyRecipe(tx, recipe, target.id, { memberId: targetMemberId })
+      const id = this.copyRecipe(tx, this.named(tx, recipe, group.id), target.id, {
+        memberId: targetMemberId,
+      })
       tx.insert(recipeGroups)
         .values({ recipeId: id, groupId: target.id, addedByMemberId: targetMemberId ?? null })
         .run()
@@ -120,7 +122,8 @@ export class SharingService {
    * Délier : le groupe courant et les autres groupes ne partagent plus la
    * recette, chacun garde sa version. Le côté du groupe d'origine garde la
    * recette (même id, même auteur) ; l'autre côté passe sur une copie qui
-   * conserve l'auteur et les dates. Favoris et listes de courses suivent.
+   * conserve l'auteur et les dates. Favoris et listes de courses suivent, ainsi
+   * que les noms propres à chaque groupe.
    * Renvoie la recette du groupe courant (nouvel id s'il passe sur la copie).
    */
   unlink(group: GroupRow, recipeId: string): UnlinkedRecipeDto {
@@ -144,8 +147,36 @@ export class SharingService {
         .run()
       this.moveFavorites(tx, recipe.id, copyId, movedGroupIds)
       this.moveShoppingLists(tx, recipe.id, copyId, movedGroupIds)
+      this.settleTitle(tx, recipe.id, recipe.updatedAt)
+      this.settleTitle(tx, copyId, recipe.updatedAt)
       return { recipeId: currentIsOwner ? recipe.id : copyId }
     })
+  }
+
+  /** La recette avec le nom qu'elle porte dans ce groupe. */
+  private named(tx: Tx, recipe: RecipeRow, groupId: string): RecipeRow {
+    const link = tx
+      .select({ title: recipeGroups.title })
+      .from(recipeGroups)
+      .where(and(eq(recipeGroups.recipeId, recipe.id), eq(recipeGroups.groupId, groupId)))
+      .get()
+    return { ...recipe, title: link?.title ?? recipe.title }
+  }
+
+  /**
+   * Une recette qui n'est plus que dans un groupe n'a plus besoin de deux noms :
+   * celui du groupe devient son titre.
+   */
+  private settleTitle(tx: Tx, recipeId: string, updatedAt: Date): void {
+    const links = tx
+      .select({ title: recipeGroups.title })
+      .from(recipeGroups)
+      .where(eq(recipeGroups.recipeId, recipeId))
+      .all()
+    const title = links.length === 1 ? links[0]!.title : null
+    if (title === null) return
+    tx.update(recipes).set({ title, updatedAt }).where(eq(recipes.id, recipeId)).run()
+    tx.update(recipeGroups).set({ title: null }).where(eq(recipeGroups.recipeId, recipeId)).run()
   }
 
   private moveFavorites(tx: Tx, fromId: string, toId: string, groupIds: string[]): void {

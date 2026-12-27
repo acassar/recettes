@@ -15,10 +15,12 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express'
 import {
   MAX_PHOTO_BYTES,
+  recipeGroupTitleInputSchema,
   recipeInputSchema,
   recipeNoteInputSchema,
   type RecipeData,
   type RecipeDto,
+  type RecipeGroupTitleInput,
   type RecipeNoteDto,
   type RecipeNoteInput,
   type TrashedRecipeDto,
@@ -69,6 +71,16 @@ export class RecipesController {
     @Body({ schema: recipeInputSchema }) body: RecipeData,
   ): RecipeDto {
     return this.recipes.update(group.id, id, memberId, body)
+  }
+
+  /** Nom de la recette dans ce groupe seulement (recette liée à d'autres groupes). */
+  @Put(':id/group-title')
+  setGroupTitle(
+    @CurrentGroup() group: GroupRow,
+    @Param('id') id: string,
+    @Body({ schema: recipeGroupTitleInputSchema }) body: RecipeGroupTitleInput,
+  ): RecipeDto {
+    return this.recipes.setGroupTitle(group.id, id, body.title)
   }
 
   /** Corbeille : la recette reste récupérable avec `POST :id/restore`. */

@@ -8,7 +8,7 @@ import { ref, watchEffect } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { SendMode, SendRecipeInput, SentRecipeDto } from '@recettes/shared'
 import { ApiError, api } from '@/api/client'
-import { useSessionStore } from '@/stores/session'
+import { groupDisplayName, useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ recipeId: string; recipeTitle: string }>()
 const emit = defineEmits<{ sent: [result: SentRecipeDto]; close: [] }>()
@@ -70,15 +70,15 @@ async function send() {
     })
     done.value =
       result.mode === 'share'
-        ? `Recette partagée avec « ${result.groupName} ».`
-        : `Copie envoyée à « ${result.groupName} ».`
+        ? `Recette partagée avec « ${groupDisplayName(target)} ».`
+        : `Copie envoyée à « ${groupDisplayName(target)} ».`
     emit('sent', result)
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
     if (e instanceof ApiError && e.status === 404 && (await linkChanged(target.token))) {
       session.forgetGroup(target.token)
       targetToken.value = null
-      error.value = `Le lien de « ${target.name} » a changé : ouvre le nouveau lien pour retrouver ce groupe.`
+      error.value = `Le lien de « ${groupDisplayName(target)} » a changé : ouvre le nouveau lien pour retrouver ce groupe.`
     }
   } finally {
     busy.value = false
@@ -100,7 +100,7 @@ async function send() {
         <legend class="send__legend">Vers</legend>
         <label v-for="g in session.otherGroups" :key="g.token" class="send__option">
           <input v-model="targetToken" type="radio" name="send-target" :value="g.token" />
-          <strong>{{ g.name }}</strong>
+          <strong>{{ groupDisplayName(g) }}</strong>
         </label>
       </fieldset>
 

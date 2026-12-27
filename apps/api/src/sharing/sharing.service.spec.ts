@@ -204,4 +204,29 @@ describe('SharingService', () => {
       { id: club.id, name: 'Club', isOwner: true },
     ])
   })
+
+  it('garde le nom propre à chaque groupe en déliant, et l’envoie avec une copie', () => {
+    const recipe = insertRecipe(db, nous)
+    sharing.send(nous, recipe.id, { targetToken: club.token, mode: 'share' })
+    db.update(recipeGroups)
+      .set({ title: 'La soupe du club' })
+      .where(eq(recipeGroups.groupId, club.id))
+      .run()
+
+    const amis = groupsService.createGroup('Amis')
+    sharing.send(club, recipe.id, { targetToken: amis.token, mode: 'copy' })
+    expect(titles(amis).map((r) => r.title)).toEqual(['La soupe du club'])
+
+    const { recipeId } = sharing.unlink(club, recipe.id)
+    expect(titles(club)).toEqual([{ id: recipeId, title: 'La soupe du club' }])
+    expect(titles(nous)).toEqual([{ id: recipe.id, title: 'Velouté de potimarron' }])
+    // Plus qu'un groupe de chaque côté : un seul nom suffit.
+    expect(
+      db
+        .select()
+        .from(recipeGroups)
+        .all()
+        .every((l) => l.title === null),
+    ).toBe(true)
+  })
 })

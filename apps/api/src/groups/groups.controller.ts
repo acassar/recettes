@@ -1,11 +1,27 @@
-import { Body, Controller, Get, HttpCode, Ip, Param, Patch, Post, UseGuards } from '@nestjs/common'
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Ip,
+  Param,
+  Patch,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common'
 import {
   createMemberSchema,
+  groupLabelInputSchema,
   groupNameInputSchema,
+  MEMBER_ID_HEADER,
   newGroupInputSchema,
   type CreateMemberInput,
   type CreatedGroupDto,
   type GroupDto,
+  type GroupLabelInput,
   type GroupNameInput,
   type GroupTokenDto,
   type MemberDto,
@@ -25,8 +41,11 @@ export class GroupsController {
   /** Groupe de la session courante (jeton dans l'en-tête). */
   @Get('current')
   @UseGuards(GroupTokenGuard)
-  current(@CurrentGroup() group: GroupRow): GroupDto {
-    return this.groups.toDto(group)
+  current(
+    @CurrentGroup() group: GroupRow,
+    @CurrentMemberId() memberId: string | undefined,
+  ): GroupDto {
+    return this.groups.toDto(group, memberId)
   }
 
   /**
@@ -72,9 +91,24 @@ export class GroupsController {
   @UseGuards(GroupTokenGuard)
   rename(
     @CurrentGroup() group: GroupRow,
+    @CurrentMemberId() memberId: string | undefined,
     @Body({ schema: groupNameInputSchema }) body: GroupNameInput,
   ): GroupDto {
-    return this.groups.toDto(this.groups.rename(group, body.name))
+    return this.groups.toDto(this.groups.rename(group, body.name), memberId)
+  }
+
+  /** Libellé privé du groupe : ne change que ce que voit la personne courante. */
+  @Put('current/label')
+  @UseGuards(GroupTokenGuard)
+  setLabel(
+    @CurrentGroup() group: GroupRow,
+    @CurrentMemberId() memberId: string | undefined,
+    @Body({ schema: groupLabelInputSchema }) body: GroupLabelInput,
+  ): GroupDto {
+    if (!memberId) {
+      throw new BadRequestException('Choisis qui tu es pour donner ton libellé au groupe.')
+    }
+    return this.groups.setLabel(group, memberId, body.label)
   }
 
   /** Nouveau lien secret : l'ancien cesse de fonctionner sur tous les appareils. */
@@ -87,8 +121,11 @@ export class GroupsController {
 
   /** Ouverture du lien `/g/<token>` : nom du groupe et liste des personnes pour « Qui es-tu ? ». */
   @Get(':token')
-  open(@Param('token') token: string): GroupDto {
-    return this.groups.toDto(this.groups.getByToken(token))
+  open(
+    @Param('token') token: string,
+    @Headers(MEMBER_ID_HEADER) memberId: string | undefined,
+  ): GroupDto {
+    return this.groups.toDto(this.groups.getByToken(token), memberId)
   }
 
   /** « Je ne suis pas dans la liste » : ajoute un prénom au groupe. */

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api/client'
 import { STORAGE_KEY, useSessionStore } from '@/stores/session'
@@ -52,6 +52,29 @@ describe('session', () => {
     await session.joinAs('Chloé')
     expect(session.member?.name).toBe('Chloé')
     expect(fetch.mock.calls[1]?.[0]).toBe('/api/groups/secret/members')
+  })
+
+  it('oublie le libellé privé quand on change de personne', async () => {
+    // Seule Alice (m1) a un libellé pour ce groupe.
+    mockFetch((_url, init) => ({
+      body: {
+        ...group,
+        label: new Headers(init.headers).get('x-member-id') === 'm1' ? 'Chez moi' : null,
+      },
+    }))
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ activeToken: 'secret', members: { secret: 'm1' } }),
+    )
+    const session = useSessionStore()
+    await session.restore()
+    expect(session.deviceGroups[0]?.label).toBe('Chez moi')
+    session.forgetMember()
+    expect(session.group?.label).toBeNull()
+    session.chooseMember('m2')
+    await vi.waitFor(() => expect(session.deviceGroups[0]?.label).toBeUndefined())
+    session.chooseMember('m1')
+    await vi.waitFor(() => expect(session.group?.label).toBe('Chez moi'))
   })
 
   it('oublie un lien qui n’existe plus', async () => {

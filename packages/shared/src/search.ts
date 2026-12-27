@@ -38,7 +38,10 @@ export interface RecipeSummaryIngredient {
 /** Une recette dans une liste (accueil, recherche, favoris). */
 export interface RecipeSummaryDto {
   id: string
+  /** Nom dans le groupe courant. */
   title: string
+  /** Titre commun, quand le groupe a donné un autre nom à la recette (sinon `null`). */
+  commonTitle: string | null
   description: string | null
   photoUrl: string | null
   course: Course
@@ -250,6 +253,7 @@ export function textScore(r: RecipeSummaryDto, q: string): number {
   if (terms.length === 0) return 1
   const fields: [string[], number][] = [
     [words(r.title), 3],
+    [words(r.commonTitle ?? ''), 3],
     [r.ingredients.flatMap((i) => words(i.name)), 2],
     [r.tags.flatMap(words), 2],
     [words(r.description ?? ''), 1],

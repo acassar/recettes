@@ -61,6 +61,8 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 
 const title = ref('')
+/** Recette liée : le titre du formulaire est celui de tous ses groupes. */
+const titleHint = ref<string | null>(null)
 const description = ref('')
 const course = ref<Course>('plat')
 const servings = ref(4)
@@ -150,6 +152,7 @@ watch(
 function reset() {
   loadError.value = null
   title.value = ''
+  titleHint.value = null
   description.value = ''
   course.value = 'plat'
   servings.value = 4
@@ -178,6 +181,12 @@ const asText = (n: number | null) => (n === null ? '' : String(n))
 
 function fill(r: RecipeDto) {
   title.value = r.title
+  if (r.groupTitle) {
+    titleHint.value = `Titre commun à tous les groupes. Ici, la recette s’appelle « ${r.groupTitle} » : ce nom se change depuis sa fiche.`
+  } else if (r.groups.length > 1) {
+    titleHint.value =
+      'Le titre change dans tous les groupes. Pour un nom propre à ce groupe, passe par la fiche.'
+  }
   description.value = r.description ?? ''
   course.value = r.course
   servings.value = r.servings
@@ -558,6 +567,7 @@ function cancel() {
         <span v-if="errorFor('title')" :id="errorIdFor('title')" class="error">
           {{ errorFor('title') }}
         </span>
+        <span v-if="titleHint" class="muted form__title-hint">{{ titleHint }}</span>
       </label>
 
       <label class="form__field">
@@ -919,6 +929,10 @@ function cancel() {
 .form__unlisted p {
   margin: 0;
   font-size: 14px;
+}
+
+.form__title-hint {
+  font-size: 13px;
 }
 
 .form__unlisted-title {

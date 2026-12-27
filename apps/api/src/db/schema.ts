@@ -67,6 +67,8 @@ export const members = sqliteTable(
       .references(() => groups.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     color: text('color').notNull(),
+    /** Libellé privé que cette personne donne au groupe, à la place de son nom public. */
+    groupLabel: text('group_label'),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('members_group_name_unique').on(t.groupId, sql`lower(${t.name})`)],
@@ -154,6 +156,8 @@ export const recipeGroups = sqliteTable(
     addedByMemberId: text('added_by_member_id').references(() => members.id, {
       onDelete: 'set null',
     }),
+    /** Nom de la recette propre à ce groupe ; `null` : titre commun (`recipes.title`). */
+    title: text('title'),
     createdAt: createdAt(),
   },
   (t) => [

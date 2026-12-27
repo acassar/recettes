@@ -14,10 +14,12 @@ import {
   type RecipeDto,
   type RecipeIngredientDto,
   type RecipeNoteDto,
+  type SentRecipeDto,
 } from '@recettes/shared'
 import { ApiError, api } from '@/api/client'
 import AddToShoppingButton from '@/components/AddToShoppingButton.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import GroupTitle from '@/components/sharing/GroupTitle.vue'
 import RecipeLinks from '@/components/sharing/RecipeLinks.vue'
 import SendRecipePanel from '@/components/sharing/SendRecipePanel.vue'
 import { useRecipesStore } from '@/stores/recipes'
@@ -40,39 +42,51 @@ const sending = ref(false)
 /** Après « Délier », le groupe courant peut avoir une nouvelle recette (copie). */
 function onUnlinked(recipeId: string) {
   if (recipeId !== props.id) void router.replace({ name: 'recipe', params: { id: recipeId } })
+  // Même recette, mais plus liée : son nom dans le groupe est devenu son titre.
+  else void load(recipeId)
 }
 
-function onSent() {
+function onSent(sent: SentRecipeDto) {
   links.value?.reload()
+  if (sent.mode === 'share') {
+    recipe.value?.groups.push({ id: sent.groupId, name: sent.groupName })
+  }
 }
 
 const recipe = ref<RecipeDto | null>(null)
 const loadError = ref<string | null>(null)
 const servings = ref(4)
 
+async function load(id: string) {
+  loadError.value = null
+  try {
+    const loaded = await api<RecipeDto>(`/recipes/${encodeURIComponent(id)}`)
+    // Une réponse arrivée après un changement de recette (« Délier ») est ignorée.
+    if (id !== props.id) return
+    recipe.value = loaded
+    servings.value = loaded.servings
+  } catch (error) {
+    if (id !== props.id) return
+    loadError.value =
+      error instanceof ApiError && error.status === 404
+        ? "Cette recette n'existe pas, ou elle n'est pas dans ton groupe."
+        : error instanceof Error
+          ? error.message
+          : 'Une erreur est survenue.'
+  }
+}
+
 watch(
   () => props.id,
-  async (id) => {
+  (id) => {
     recipe.value = null
-    loadError.value = null
-    try {
-      const loaded = await api<RecipeDto>(`/recipes/${encodeURIComponent(id)}`)
-      // Une réponse arrivée après un changement de recette (« Délier ») est ignorée.
-      if (id !== props.id) return
-      recipe.value = loaded
-      servings.value = loaded.servings
-    } catch (error) {
-      if (id !== props.id) return
-      loadError.value =
-        error instanceof ApiError && error.status === 404
-          ? "Cette recette n'existe pas, ou elle n'est pas dans ton groupe."
-          : error instanceof Error
-            ? error.message
-            : 'Une erreur est survenue.'
-    }
+    void load(id)
   },
   { immediate: true },
 )
+
+/** Nom affiché : celui du groupe s'il en a donné un, sinon le titre commun. */
+const title = computed(() => recipe.value?.groupTitle ?? recipe.value?.title ?? '')
 
 const chips = computed(() => {
   const r = recipe.value
@@ -322,7 +336,13 @@ function back() {
       </div>
 
       <section class="recipe__head">
-        <h1 class="recipe__title">{{ recipe.title }}</h1>
+        <h1 class="recipe__title">{{ title }}</h1>
+        <GroupTitle
+          v-if="!recipe.deletedAt"
+          :key="recipe.id"
+          :recipe="recipe"
+          @renamed="recipe.groupTitle = $event"
+        />
         <p v-if="signature" class="muted recipe__signature">{{ signature }}</p>
         <RecipeLinks
           v-if="!recipe.deletedAt"
@@ -414,7 +434,7 @@ function back() {
         <SendRecipePanel
           v-else
           :recipe-id="recipe.id"
-          :recipe-title="recipe.title"
+          :recipe-title="title"
           @sent="onSent"
           @close="sending = false"
         />
