@@ -214,6 +214,10 @@ recette), plus groupes et courses. Couleurs et typo reprises dans
 - **Filtres** (`/recherche/filtres`) : plein écran, compteur « Voir N recettes »
   en direct, appliqués au clic. Les rubriques sont décrites dans
   `apps/web/src/utils/filterOptions.ts`.
+- **Nouvelle recette** (`/ajouter`) : la saisie est gardée en brouillon sur
+  l'appareil, un par groupe (`apps/web/src/recipes/draft.ts` : texte dans
+  `localStorage`, photo dans IndexedDB), jusqu'à l'enregistrement ou « Tout
+  effacer ». La modification d'une recette existante n'a pas de brouillon.
 
 ### Feuille de route
 
