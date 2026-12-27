@@ -280,9 +280,14 @@ Côté technique (`vite-plugin-pwa`, réglages dans `apps/web/vite.config.ts`) :
   doivent rester à jour, la liste de courses surtout) ; sans réseau, les écrans
   affichent leur message d'erreur habituel. Seules les **photos** le sont
   (cache d'abord, 300 au plus, 90 jours) : leur nom change à chaque envoi.
-- **Mises à jour** : le nouveau service worker s'active tout seul ; la nouvelle
-  version s'affiche à la prochaine ouverture de l'app. Si une page ouverte
-  réclame un morceau de l'ancienne version, l'app se recharge.
+- **Mises à jour** : l'app cherche une nouvelle version à l'ouverture et à chaque
+  retour au premier plan. Le nouveau service worker s'active tout seul ; la page
+  ouverte garde l'ancienne version et affiche le bandeau « Nouvelle version
+  disponible » avec « Mettre à jour » (`src/pwa/update.ts`, `UpdateBanner.vue`).
+  Sans y toucher, la nouvelle version arrive à la prochaine ouverture. Pendant la
+  saisie d'une recette (`meta.form`), le bandeau attend qu'on quitte le
+  formulaire. Si un écran de l'ancienne version n'existe plus, l'app le charge
+  directement dans la nouvelle.
 - **Icônes** : PNG dans `apps/web/public/`, tirés de `favicon.svg` par
   `pnpm --filter @recettes/web icons` (à relancer si le favicon change).
 - Caddy sert `sw.js` et le manifeste en `no-cache`, pour que les mises à jour
