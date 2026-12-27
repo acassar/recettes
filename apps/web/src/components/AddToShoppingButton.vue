@@ -20,12 +20,23 @@ const error = ref<string | null>(null)
 /** Déjà dans la liste (ajoutée ici ou depuis un autre téléphone). */
 const inList = computed(() => shopping.recipeIds.has(props.recipeId))
 
-const lists = computed(() =>
-  [{ id: null, memberIds: null }, ...shopping.restricted].map(({ id, memberIds }) => ({
-    id,
+const lists = computed(() => {
+  const all = [{ id: null, memberIds: null }, ...shopping.restricted].map(({ id, memberIds }) => ({
+    id: id as string | null,
     label: listLabel(memberIds, session.group?.members ?? [], session.memberId),
-  })),
-)
+  }))
+  // Mes listes ne sont pas (encore) chargées : dire quand même où vont les ingrédients.
+  if (!all.some((l) => l.id === shopping.selectedId)) {
+    const memberIds = shopping.list?.memberIds
+    all.push({
+      id: shopping.selectedId,
+      label: memberIds
+        ? listLabel(memberIds, session.group?.members ?? [], session.memberId)
+        : 'Liste restreinte',
+    })
+  }
+  return all
+})
 async function choose(event: Event) {
   error.value = null
   try {
@@ -53,12 +64,16 @@ onMounted(() => {
 
 async function add() {
   state.value = 'saving'
+  shopping.notice = null
   error.value = null
   try {
     await shopping.addRecipe(props.recipeId, props.servings)
     state.value = 'done'
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
+    // Liste supprimée : le message du store dit déjà ce qui s'est passé.
+    if (!shopping.notice) {
+      error.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
+    }
     state.value = 'idle'
   }
 }
@@ -83,6 +98,7 @@ async function add() {
         </option>
       </select>
     </label>
+    <p v-if="shopping.notice" class="add-shop__note" role="status">{{ shopping.notice }}</p>
     <p v-if="state === 'done'" class="add-shop__note" role="status">
       Ingrédients ajoutés.
       <RouterLink :to="{ name: 'shopping' }" class="add-shop__link">Voir la liste</RouterLink>

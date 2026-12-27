@@ -60,7 +60,10 @@ onMounted(async () => {
   }
 })
 
-onUnmounted(() => shopping.disconnect())
+onUnmounted(() => {
+  shopping.disconnect()
+  shopping.notice = null
+})
 
 const members = computed(() => session.group?.members ?? [])
 const memberName = (id: string | null) =>
@@ -97,6 +100,8 @@ watch(
   () => {
     confirming.value = null
     error.value = null
+    // Écrit pour la liste supprimée, l'article n'a pas à partir dans celle du groupe.
+    if (shopping.notice) newLabel.value = ''
   },
 )
 
@@ -197,6 +202,7 @@ async function share() {
     <p v-if="shareNote" class="muted shop__small" role="status">{{ shareNote }}</p>
 
     <ShoppingListPicker />
+    <p v-if="shopping.notice" class="shop__small" role="status">{{ shopping.notice }}</p>
 
     <div class="card shop__live" role="status">
       <template v-if="companionsText">

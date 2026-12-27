@@ -48,6 +48,10 @@ export const useShoppingStore = defineStore('shopping', () => {
   const presentMemberIds = ref<string[]>([])
   /** Connexion temps réel établie. */
   const live = ref(false)
+  /** Changement de liste que la personne n'a pas demandé, à lui signaler. */
+  const notice = ref<string | null>(null)
+  /** Liste que je suis en train de supprimer : pas la peine de me l'annoncer. */
+  let removingId: string | null = null
   let socket: Socket<ShoppingServerEvents> | null = null
 
   const recipeIds = computed(() => new Set(list.value?.recipes.map((r) => r.recipeId) ?? []))
@@ -65,6 +69,7 @@ export const useShoppingStore = defineStore('shopping', () => {
     () => {
       list.value = null
       restricted.value = []
+      notice.value = null
     },
     { flush: 'sync' },
   )
@@ -79,8 +84,18 @@ export const useShoppingStore = defineStore('shopping', () => {
    * l'ordre des écritures) fait foi ; une réponse arrivée en retard pourrait
    * sinon effacer un changement plus récent d'une autre personne.
    */
-  const send = (path: string, init: RequestInit = {}) =>
-    api<ShoppingListDto>(listPath(path), init).then((next) => (live.value ? next : setList(next)))
+  async function send(path: string, init: RequestInit = {}): Promise<ShoppingListDto> {
+    try {
+      const next = await api<ShoppingListDto>(listPath(path), init)
+      return live.value ? next : setList(next)
+    } catch (error) {
+      // C'est peut-être la liste elle-même qui n'existe plus, pas seulement la ligne.
+      if (selectedId.value && error instanceof ApiError && error.status === 404) {
+        await loadRestricted().catch(() => undefined)
+      }
+      throw error
+    }
+  }
 
   const json = (method: string, body?: unknown): RequestInit => ({
     method,
@@ -92,12 +107,17 @@ export const useShoppingStore = defineStore('shopping', () => {
     try {
       return setList(await api<ShoppingListDto>(listPath()))
     } catch (error) {
-      // Liste restreinte supprimée entre-temps : on revient à celle du groupe.
       if (!(asked && error instanceof ApiError && error.status === 404)) throw error
-      if (selectedId.value === asked) remember(null)
-      reconnect()
+      if (selectedId.value === asked) leaveClosedList()
       return load()
     }
+  }
+
+  /** La liste restreinte choisie a été supprimée : on revient à celle du groupe. */
+  function leaveClosedList(): void {
+    remember(null)
+    notice.value = 'Cette liste a été supprimée : te voilà sur celle de tout le groupe.'
+    reconnect()
   }
 
   function remember(id: string | null): void {
@@ -116,17 +136,38 @@ export const useShoppingStore = defineStore('shopping', () => {
 
   /** Change de liste (`null` : celle de tout le groupe) et la charge. */
   async function select(id: string | null): Promise<void> {
-    if (id === selectedId.value) return
-    remember(id)
-    reconnect()
-    await Promise.all([load(), loadRestricted()])
+    notice.value = null
+    if (id === selectedId.value && list.value) return
+    const previous = { id: selectedId.value, list: list.value }
+    if (id !== previous.id) {
+      remember(id)
+      reconnect()
+    }
+    loadRestricted().catch(() => undefined)
+    try {
+      await load()
+    } catch (error) {
+      // Sans réseau, on garde à l'écran la liste qu'on avait.
+      if (previous.id !== id && selectedId.value === id) {
+        remember(previous.id)
+        list.value = previous.list
+        reconnect()
+      }
+      throw error
+    }
   }
 
   /** Relit mes listes restreintes ; quelqu'un a pu en ouvrir une avec moi. */
   async function loadRestricted(): Promise<void> {
     const who = session.memberId
+    const asked = selectedId.value
     const next = await api<RestrictedListDto[]>('/shopping-lists')
-    if (who === session.memberId) restricted.value = next
+    if (who !== session.memberId) return
+    restricted.value = next
+    if (asked && asked === selectedId.value && !next.some((l) => l.id === asked)) {
+      leaveClosedList()
+      await load()
+    }
   }
 
   /** Ouvre une liste avec ces personnes (ou celle qu'elles ont déjà) et la choisit. */
@@ -139,7 +180,12 @@ export const useShoppingStore = defineStore('shopping', () => {
   async function removeRestricted(): Promise<void> {
     const id = selectedId.value
     if (!id) return
-    await api(`/shopping-lists/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    removingId = id
+    try {
+      await api(`/shopping-lists/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    } finally {
+      removingId = null
+    }
     restricted.value = restricted.value.filter((l) => l.id !== id)
     if (selectedId.value === id) await select(null)
   }
@@ -189,9 +235,11 @@ export const useShoppingStore = defineStore('shopping', () => {
     socket.on('presence', (ids) => (presentMemberIds.value = ids))
     // La liste vient d'être supprimée par une autre personne.
     socket.on('closed', () => {
-      if (socket === opened && followed && followed === selectedId.value) {
-        select(null).catch(() => undefined)
-      }
+      if (socket !== opened || !followed || followed !== selectedId.value) return
+      if (followed === removingId) return
+      restricted.value = restricted.value.filter((l) => l.id !== followed)
+      leaveClosedList()
+      load().catch(() => undefined)
     })
   }
 
@@ -226,6 +274,7 @@ export const useShoppingStore = defineStore('shopping', () => {
     list,
     restricted,
     selectedId,
+    notice,
     presentMemberIds,
     live,
     recipeIds,

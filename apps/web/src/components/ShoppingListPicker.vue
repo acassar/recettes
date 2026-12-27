@@ -31,7 +31,7 @@ const choices = computed(() => [
   })),
 ])
 
-const everyone = computed(() => picked.value.length === others.value.length)
+const everyone = computed(() => others.value.every((m) => picked.value.includes(m.id)))
 const submitLabel = computed(() => {
   if (everyone.value) return 'Prendre la liste du groupe'
   return picked.value.length ? 'Ouvrir cette liste' : 'Ouvrir une liste juste pour moi'
@@ -50,10 +50,24 @@ async function run(action: () => Promise<unknown>) {
   }
 }
 
-function toggleForm() {
-  choosing.value = !choosing.value
+async function toggleForm() {
   picked.value = []
   error.value = null
+  if (choosing.value) {
+    choosing.value = false
+    return
+  }
+  // Quelqu'un a pu rejoindre le groupe depuis l'ouverture de l'app : sans lui,
+  // « tout le monde » voudrait dire autre chose que la liste du groupe.
+  saving.value = true
+  try {
+    if (session.token) await session.openGroup(session.token)
+    choosing.value = true
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
+  } finally {
+    saving.value = false
+  }
 }
 
 /** Tout le monde coché, c'est la liste du groupe : pas la peine d'en ouvrir une autre. */
@@ -84,6 +98,7 @@ const submit = () =>
         type="button"
         class="chip-toggle who__list"
         :aria-expanded="choosing ? 'true' : 'false'"
+        :disabled="saving"
         @click="toggleForm"
       >
         <AppIcon :name="choosing ? 'close' : 'plus'" :size="16" />
