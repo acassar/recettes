@@ -12,6 +12,8 @@ import {
   recipeIngredients,
   recipeTags,
   recipes,
+  shoppingListItemRecipes,
+  shoppingListItems,
   shoppingListRecipes,
   shoppingLists,
   tags,
@@ -168,6 +170,12 @@ describe('SharingService', () => {
     db.insert(shoppingListRecipes)
       .values({ listId: list.id, recipeId: recipe.id, servings: 4 })
       .run()
+    const item = db
+      .insert(shoppingListItems)
+      .values({ listId: list.id, label: 'Potimarron', position: 0 })
+      .returning()
+      .get()
+    db.insert(shoppingListItemRecipes).values({ itemId: item.id, recipeId: recipe.id }).run()
 
     expect(sharing.unlink(nous, recipe.id)).toEqual({ recipeId: recipe.id })
     expect(titles(nous).map((r) => r.id)).toEqual([recipe.id])
@@ -186,6 +194,7 @@ describe('SharingService', () => {
     expect(favs.find((f) => f.memberId === alice.id)?.recipeId).toBe(recipe.id)
     expect(favs.find((f) => f.memberId === david.id)?.recipeId).toBe(copy.id)
     expect(db.select().from(shoppingListRecipes).get()!.recipeId).toBe(copy.id)
+    expect(db.select().from(shoppingListItemRecipes).get()!.recipeId).toBe(copy.id)
 
     expect(() => sharing.unlink(club, copy.id)).toThrow(BadRequestException)
   })

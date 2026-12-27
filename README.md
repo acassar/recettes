@@ -113,7 +113,8 @@ custom_components/
   (`members.group_label`, `PUT /api/groups/current/label`). L'API ne le renvoie
   qu'avec le `X-Member-Id` de cette personne (`GroupDto.label`), et le lien
   partagé porte toujours le nom public. L'appareil garde le libellé de chaque
-  groupe ouvert pour l'afficher partout.
+  groupe ouvert pour l'afficher partout. Il est personnel, pas secret : sans
+  compte, quelqu'un du groupe peut le lire en se faisant passer pour toi.
 - **Agir sur un autre groupe** (partager ou copier une recette) demande son
   lien secret : le front l'envoie dans le corps de la requête
   (`targetToken`), puisqu'il le connaît déjà.

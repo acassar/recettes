@@ -26,6 +26,8 @@ import {
   recipeIngredients,
   recipeTags,
   recipes,
+  shoppingListItemRecipes,
+  shoppingListItems,
   shoppingListRecipes,
   shoppingLists,
 } from '../db/schema.js'
@@ -205,6 +207,20 @@ export class SharingService {
       .set({ recipeId: toId })
       .where(
         and(eq(shoppingListRecipes.recipeId, fromId), inArray(shoppingListRecipes.listId, listIds)),
+      )
+      .run()
+    // La part de la recette dans chaque ligne suit aussi (nom affiché, retrait).
+    const movedItems = tx
+      .select({ id: shoppingListItems.id })
+      .from(shoppingListItems)
+      .where(inArray(shoppingListItems.listId, listIds))
+    tx.update(shoppingListItemRecipes)
+      .set({ recipeId: toId })
+      .where(
+        and(
+          eq(shoppingListItemRecipes.recipeId, fromId),
+          inArray(shoppingListItemRecipes.itemId, movedItems),
+        ),
       )
       .run()
   }

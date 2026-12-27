@@ -258,7 +258,8 @@ async function regenerate() {
             {{ labelError }}
           </p>
           <p id="group-label-hint" class="muted groups__hint">
-            Il remplace le nom du groupe pour toi seulement. Laisse vide pour revoir le nom public.
+            Il remplace le nom du groupe pour toi seulement (n’y mets rien de secret). Laisse vide
+            pour revoir le nom public.
           </p>
           <div class="groups__actions">
             <button type="button" class="groups__action" @click="labelling = false">Annuler</button>
