@@ -12,6 +12,8 @@ import {
   recipeIngredients,
   recipeTags,
   recipes,
+  shoppingListItemRecipes,
+  shoppingListItems,
   shoppingListRecipes,
   shoppingLists,
   tags,
@@ -168,6 +170,12 @@ describe('SharingService', () => {
     db.insert(shoppingListRecipes)
       .values({ listId: list.id, recipeId: recipe.id, servings: 4 })
       .run()
+    const item = db
+      .insert(shoppingListItems)
+      .values({ listId: list.id, label: 'Potimarron', position: 0 })
+      .returning()
+      .get()
+    db.insert(shoppingListItemRecipes).values({ itemId: item.id, recipeId: recipe.id }).run()
 
     expect(sharing.unlink(nous, recipe.id)).toEqual({ recipeId: recipe.id })
     expect(titles(nous).map((r) => r.id)).toEqual([recipe.id])
@@ -186,6 +194,7 @@ describe('SharingService', () => {
     expect(favs.find((f) => f.memberId === alice.id)?.recipeId).toBe(recipe.id)
     expect(favs.find((f) => f.memberId === david.id)?.recipeId).toBe(copy.id)
     expect(db.select().from(shoppingListRecipes).get()!.recipeId).toBe(copy.id)
+    expect(db.select().from(shoppingListItemRecipes).get()!.recipeId).toBe(copy.id)
 
     expect(() => sharing.unlink(club, copy.id)).toThrow(BadRequestException)
   })
@@ -203,5 +212,30 @@ describe('SharingService', () => {
     expect(sharing.links(club, recipeId).groups).toEqual([
       { id: club.id, name: 'Club', isOwner: true },
     ])
+  })
+
+  it('garde le nom propre à chaque groupe en déliant, et l’envoie avec une copie', () => {
+    const recipe = insertRecipe(db, nous)
+    sharing.send(nous, recipe.id, { targetToken: club.token, mode: 'share' })
+    db.update(recipeGroups)
+      .set({ title: 'La soupe du club' })
+      .where(eq(recipeGroups.groupId, club.id))
+      .run()
+
+    const amis = groupsService.createGroup('Amis')
+    sharing.send(club, recipe.id, { targetToken: amis.token, mode: 'copy' })
+    expect(titles(amis).map((r) => r.title)).toEqual(['La soupe du club'])
+
+    const { recipeId } = sharing.unlink(club, recipe.id)
+    expect(titles(club)).toEqual([{ id: recipeId, title: 'La soupe du club' }])
+    expect(titles(nous)).toEqual([{ id: recipe.id, title: 'Velouté de potimarron' }])
+    // Plus qu'un groupe de chaque côté : un seul nom suffit.
+    expect(
+      db
+        .select()
+        .from(recipeGroups)
+        .all()
+        .every((l) => l.title === null),
+    ).toBe(true)
   })
 })

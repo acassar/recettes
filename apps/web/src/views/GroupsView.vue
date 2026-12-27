@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { groupNameSchema } from '@recettes/shared'
+import { groupLabelInputSchema, groupNameSchema } from '@recettes/shared'
 import AppIcon from '@/components/AppIcon.vue'
-import { useSessionStore, type DeviceGroup } from '@/stores/session'
+import { groupDisplayName, useSessionStore, type DeviceGroup } from '@/stores/session'
 
 const session = useSessionStore()
 const router = useRouter()
@@ -18,6 +18,10 @@ const newName = ref('')
 const createError = ref<string | null>(null)
 
 const confirmingNewLink = ref(false)
+
+const labelling = ref(false)
+const label = ref('')
+const labelError = ref<string | null>(null)
 
 const renaming = ref(false)
 const renamedTo = ref('')
@@ -59,6 +63,8 @@ async function shareLink(g: DeviceGroup) {
 async function open(g: DeviceGroup) {
   if (g.token === session.token) return
   busy.value = true
+  renaming.value = false
+  labelling.value = false
   try {
     const ready = await session.switchGroup(g.token)
     await router.push(ready ? { name: 'home' } : { name: 'who', params: { token: g.token } })
@@ -115,6 +121,36 @@ async function rename() {
   }
 }
 
+function startLabel(g: DeviceGroup) {
+  label.value = g.label ?? ''
+  labelError.value = null
+  confirmingNewLink.value = false
+  labelling.value = true
+}
+
+async function saveLabel() {
+  labelError.value = null
+  const parsed = groupLabelInputSchema.safeParse({ label: label.value })
+  if (!parsed.success) {
+    labelError.value = parsed.error.issues[0]?.message ?? 'Libellé invalide'
+    return
+  }
+  busy.value = true
+  try {
+    const updated = await session.setGroupLabel(parsed.data.label)
+    labelling.value = false
+    say(
+      updated.label
+        ? `Pour toi, ce groupe s’appelle « ${updated.label} ».`
+        : `Libellé privé enlevé : tu vois le nom public « ${updated.name} ».`,
+    )
+  } catch (e) {
+    labelError.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
+  } finally {
+    busy.value = false
+  }
+}
+
 async function regenerate() {
   busy.value = true
   try {
@@ -159,8 +195,14 @@ async function regenerate() {
           @click="open(g)"
         >
           <span class="groups__name-wrap">
-            <span class="groups__name">{{ g.name }}</span>
-            <span v-if="g.token === session.token && session.group" class="groups__meta">
+            <span class="groups__name">{{ groupDisplayName(g) }}</span>
+            <span v-if="g.label" class="groups__meta groups__public">
+              Libellé privé · nom public : {{ g.name }}
+            </span>
+            <span
+              v-if="g.token === session.token && session.group"
+              class="groups__meta groups__members"
+            >
               {{ session.group.members.map((m) => m.name).join(', ') || 'Personne pour l’instant' }}
             </span>
           </span>
@@ -174,7 +216,7 @@ async function regenerate() {
           novalidate
           @submit.prevent="rename"
         >
-          <label for="group-rename" class="groups__label">Nouveau nom du groupe</label>
+          <label for="group-rename" class="groups__label">Nom public du groupe</label>
           <input
             id="group-rename"
             v-model="renamedTo"
@@ -195,6 +237,35 @@ async function regenerate() {
             <button type="submit" class="btn" :disabled="busy">Enregistrer</button>
           </div>
         </form>
+        <form
+          v-else-if="g.token === session.token && labelling"
+          class="groups__rename"
+          novalidate
+          @submit.prevent="saveLabel"
+        >
+          <label for="group-label" class="groups__label">Ton libellé privé</label>
+          <input
+            id="group-label"
+            v-model="label"
+            v-focus
+            class="field"
+            autocomplete="off"
+            :placeholder="g.name"
+            :aria-invalid="labelError ? 'true' : undefined"
+            aria-describedby="group-label-error group-label-hint"
+          />
+          <p v-if="labelError" id="group-label-error" class="error" role="alert">
+            {{ labelError }}
+          </p>
+          <p id="group-label-hint" class="muted groups__hint">
+            Il remplace le nom du groupe pour toi seulement (n’y mets rien de secret). Laisse vide
+            pour revoir le nom public.
+          </p>
+          <div class="groups__actions">
+            <button type="button" class="groups__action" @click="labelling = false">Annuler</button>
+            <button type="submit" class="btn" :disabled="busy">Enregistrer</button>
+          </div>
+        </form>
         <div v-else class="groups__actions">
           <button type="button" class="groups__action" @click="shareLink(g)">
             Envoyer le lien
@@ -206,6 +277,14 @@ async function regenerate() {
             @click="startRename(g)"
           >
             Renommer
+          </button>
+          <button
+            v-if="g.token === session.token && session.memberId && !confirmingNewLink"
+            type="button"
+            class="groups__action"
+            @click="startLabel(g)"
+          >
+            Libellé privé
           </button>
           <button
             v-if="g.token === session.token && !confirmingNewLink"

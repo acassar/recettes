@@ -108,6 +108,13 @@ custom_components/
   ajouté avec le même prénom), on renomme le groupe actuel
   (`PATCH /api/groups/current`, pour tout le monde), on change son lien
   (`POST /api/groups/current/token` : l'ancien lien cesse de marcher partout).
+- **Nom public et libellé privé d'un groupe** : le nom (`groups.name`) est le
+  même pour tous ; chaque personne peut y substituer son libellé
+  (`members.group_label`, `PUT /api/groups/current/label`). L'API ne le renvoie
+  qu'avec le `X-Member-Id` de cette personne (`GroupDto.label`), et le lien
+  partagé porte toujours le nom public. L'appareil garde le libellé de chaque
+  groupe ouvert pour l'afficher partout. Il est personnel, pas secret : sans
+  compte, quelqu'un du groupe peut le lire en se faisant passer pour toi.
 - **Agir sur un autre groupe** (partager ou copier une recette) demande son
   lien secret : le front l'envoie dans le corps de la requête
   (`targetToken`), puisqu'il le connaît déjà.
@@ -147,6 +154,12 @@ Règles importantes :
   garde la recette, l'autre côté passe sur une copie (même auteur, mêmes
   dates ; favoris et listes de courses suivent). Code :
   `apps/api/src/sharing/`.
+- **Nom propre à un groupe.** Une recette liée peut porter un autre nom dans
+  un groupe (`recipe_groups.title`, `PUT /api/recipes/:id/group-title`), vu par
+  ce groupe seulement ; le reste de la recette est toujours commun. Les listes
+  et les courses affichent `titleInGroup` ; la fiche renvoie `title` (commun, celui
+  du formulaire) et `groupTitle`. La recherche trouve les deux noms. Quand la
+  recette n'est plus que dans un groupe après « Délier », ce nom devient son titre.
 - Une recette est visible dans un groupe quand une ligne `recipe_groups` les
   relie : créer une recette ajoute aussi la ligne de son groupe d'origine.
 - **Saison calculée.** Une recette est de saison un mois donné si tous ses

@@ -17,6 +17,7 @@ export function recipe(overrides: Partial<RecipeDto> = {}): RecipeDto {
   return {
     id: 'r1',
     title: 'Velouté de potimarron',
+    groupTitle: null,
     description: null,
     servings: 4,
     prepMinutes: 15,

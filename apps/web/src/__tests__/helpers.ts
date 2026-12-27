@@ -20,6 +20,7 @@ export function mockFetch(route: Route) {
 export const group = {
   id: 'g1',
   name: 'Maison',
+  label: null,
   members: [
     { id: 'm1', name: 'Alice', color: '#2F5D3A', createdAt: '2026-12-19T10:00:00.000Z' },
     { id: 'm2', name: 'Bruno', color: '#C8472A', createdAt: '2026-12-19T10:01:00.000Z' },
@@ -33,6 +34,7 @@ export function summary(overrides: Partial<RecipeSummaryDto> = {}): RecipeSummar
   return {
     id: `r${summaryCount}`,
     title: `Recette ${summaryCount}`,
+    commonTitle: null,
     description: null,
     photoUrl: null,
     course: 'plat',

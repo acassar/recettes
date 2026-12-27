@@ -36,7 +36,7 @@ describe('Groupes', () => {
     const cards = wrapper.findAll('.groups__card')
     expect(cards.map((c) => c.find('.groups__name').text())).toEqual(['Club', 'Maison'])
     expect(cards[1]!.find('.groups__tag').text()).toBe('Groupe actuel')
-    expect(cards[1]!.find('.groups__meta').text()).toBe('Alice, Bruno')
+    expect(cards[1]!.find('.groups__members').text()).toBe('Alice, Bruno')
   })
 
   it('ouvre un autre groupe et demande qui on est', async () => {
@@ -124,5 +124,45 @@ describe('Groupes', () => {
     await flushPromises()
     expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/groups/current/token')
     expect(useSessionStore().token).toBe('neuf')
+  })
+
+  it('donne un libellé privé au groupe, puis l’enlève', async () => {
+    const fetch = mockFetch((_url, init) =>
+      init.method === 'PUT'
+        ? { body: { ...group, ...(JSON.parse(String(init.body)) as { label: string | null }) } }
+        : { body: group },
+    )
+    const { wrapper } = await mountView()
+    const save = async (value: string) => {
+      await wrapper
+        .findAll('.groups__action')
+        .find((b) => b.text() === 'Libellé privé')!
+        .trigger('click')
+      await wrapper.find('#group-label').setValue(value)
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+    }
+    const card = () => wrapper.find('.groups__card--current')
+
+    await save(' Chez moi ')
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/groups/current/label')
+    expect(card().find('.groups__name').text()).toBe('Chez moi')
+    expect(card().find('.groups__public').text()).toBe('Libellé privé · nom public : Maison')
+    expect(useSessionStore().displayNameOf({ id: 'g1', name: 'Maison' })).toBe('Chez moi')
+
+    await save('  ')
+    expect(fetch.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ label: null }))
+    expect(card().find('.groups__name').text()).toBe('Maison')
+    expect(card().find('.groups__public').exists()).toBe(false)
+  })
+
+  it('partage le nom public, jamais le libellé privé', async () => {
+    mockFetch(() => ({ body: { ...group, label: 'Chez moi' } }))
+    const share = vi.fn<Navigator['share']>(async () => undefined)
+    vi.stubGlobal('navigator', { ...navigator, share })
+    const { wrapper } = await mountView()
+    await wrapper.find('.groups__card--current .groups__action').trigger('click')
+    expect(share).toHaveBeenCalledWith(expect.objectContaining({ title: 'Recettes · Maison' }))
+    vi.unstubAllGlobals()
   })
 })

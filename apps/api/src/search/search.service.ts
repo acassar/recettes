@@ -13,6 +13,7 @@ import {
 } from '@recettes/shared'
 import { DB } from '../db/database.module.js'
 import type { Db } from '../db/database.js'
+import { titleInGroup } from '../db/recipe-title.js'
 import {
   favorites,
   ingredients,
@@ -43,13 +44,13 @@ export class SearchService {
    */
   listSummaries(groupId: string): RecipeSummaryDto[] {
     const rows = this.db
-      .select({ recipe: recipes })
+      .select({ recipe: recipes, groupTitle: recipeGroups.title })
       .from(recipeGroups)
       .innerJoin(recipes, eq(recipes.id, recipeGroups.recipeId))
       .where(and(eq(recipeGroups.groupId, groupId), isNull(recipes.deletedAt)))
-      .orderBy(asc(recipes.title))
+      .orderBy(asc(titleInGroup))
       .all()
-      .map((r) => r.recipe)
+      .map((r) => ({ ...r.recipe, groupTitle: r.groupTitle }))
     if (rows.length === 0) return []
     const ids = rows.map((r) => r.id)
 
@@ -144,7 +145,8 @@ export class SearchService {
       const minutes = totalMinutes(r)
       return {
         id: r.id,
-        title: r.title,
+        title: r.groupTitle ?? r.title,
+        commonTitle: r.groupTitle === null ? null : r.title,
         description: r.description,
         photoUrl: recipePhotoUrl(r.photoPath),
         course: r.course,

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "159a3b3e-eaa8-48c7-bcd2-135e067e8aad",
+  "id": "77bea089-4082-4043-94af-034373afd52b",
   "prevId": "de6762fd-41b2-4f7b-bee8-da42f4636cb5",
   "tables": {
     "favorites": {
@@ -210,6 +210,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "group_label": {
+          "name": "group_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -267,6 +274,13 @@
         },
         "added_by_member_id": {
           "name": "added_by_member_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1073,73 +1087,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "shopping_list_members": {
-      "name": "shopping_list_members",
-      "columns": {
-        "list_id": {
-          "name": "list_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "shopping_list_members_member_idx": {
-          "name": "shopping_list_members_member_idx",
-          "columns": [
-            "member_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "shopping_list_members_list_id_shopping_lists_id_fk": {
-          "name": "shopping_list_members_list_id_shopping_lists_id_fk",
-          "tableFrom": "shopping_list_members",
-          "tableTo": "shopping_lists",
-          "columnsFrom": [
-            "list_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "shopping_list_members_member_id_members_id_fk": {
-          "name": "shopping_list_members_member_id_members_id_fk",
-          "tableFrom": "shopping_list_members",
-          "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "shopping_list_members_list_id_member_id_pk": {
-          "columns": [
-            "list_id",
-            "member_id"
-          ],
-          "name": "shopping_list_members_list_id_member_id_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "shopping_list_recipes": {
       "name": "shopping_list_recipes",
       "columns": {
@@ -1229,14 +1176,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "restricted": {
-          "name": "restricted",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         },
         "created_by_member_id": {
           "name": "created_by_member_id",

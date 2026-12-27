@@ -80,12 +80,14 @@ export const recipeIngredientInputSchema = z
   )
 export type RecipeIngredientInput = z.input<typeof recipeIngredientInputSchema>
 
+const MAX_TITLE = 120
+
 export const recipeInputSchema = z.object({
   title: z
     .string()
     .trim()
     .min(1, 'Le titre est obligatoire')
-    .max(120, 'Le titre est trop long (120 caractères au plus)'),
+    .max(MAX_TITLE, `Le titre est trop long (${MAX_TITLE} caractères au plus)`),
   description: optionalText(1000, 'Description'),
   servings: z
     .number()
@@ -130,6 +132,17 @@ function dedupeCaseInsensitive(values: string[]): string[] {
     return true
   })
 }
+
+/** Nom d'une recette liée propre au groupe courant ; vide : on revient au titre commun. */
+export const recipeGroupTitleInputSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .max(MAX_TITLE, `Le nom est trop long (${MAX_TITLE} caractères au plus)`)
+    .nullable()
+    .transform((v) => v || null),
+})
+export type RecipeGroupTitleInput = z.infer<typeof recipeGroupTitleInputSchema>
 
 export const recipeNoteInputSchema = z.object({
   text: z
@@ -215,7 +228,10 @@ export interface RecipeNoteDto {
 
 export interface RecipeDto {
   id: string
+  /** Titre commun à tous les groupes : c'est lui que le formulaire modifie. */
   title: string
+  /** Nom propre au groupe courant, affiché à la place du titre commun. */
+  groupTitle: string | null
   description: string | null
   servings: number
   prepMinutes: number | null
@@ -250,6 +266,7 @@ export interface RecipeDto {
 /** Ligne de la corbeille. */
 export interface TrashedRecipeDto {
   id: string
+  /** Nom dans le groupe courant. */
   title: string
   photoUrl: string | null
   deletedAt: string

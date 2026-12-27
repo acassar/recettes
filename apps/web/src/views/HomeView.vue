@@ -22,7 +22,7 @@ import MemberAvatar from '@/components/MemberAvatar.vue'
 import RecipeCard from '@/components/RecipeCard.vue'
 import { vDragScroll } from '@/directives/dragScroll'
 import { useRecipesStore } from '@/stores/recipes'
-import { useSessionStore } from '@/stores/session'
+import { groupDisplayName, useSessionStore } from '@/stores/session'
 import { pluralRecipes } from '@/utils/format'
 
 const session = useSessionStore()
@@ -129,7 +129,7 @@ async function switchPerson() {
       <div class="home__hello">
         <span class="muted">Bonjour {{ session.member?.name }}</span>
         <RouterLink to="/groupes" class="home__group">
-          Groupe « {{ session.group?.name }} »
+          Groupe « {{ session.group ? groupDisplayName(session.group) : '' }} »
           <AppIcon name="chevron-down" :size="16" />
         </RouterLink>
       </div>
