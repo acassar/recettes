@@ -8,7 +8,6 @@ import {
   DIFFICULTY_LABELS,
   MAX_PHOTO_BYTES,
   SUGGESTED_TAGS,
-  UNITS,
   findSameIngredient,
   recipeInputSchema,
   type Course,
@@ -22,6 +21,7 @@ import { ApiError, api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
 import IngredientPicker from '@/components/IngredientPicker.vue'
 import ReplaceableIngredient from '@/components/ReplaceableIngredient.vue'
+import UnitSelect from '@/components/UnitSelect.vue'
 import { isSeasonalProduce } from '@/recipes/format'
 import {
   draftSaveSettled,
@@ -798,9 +798,6 @@ function cancel() {
         <legend>
           Ingrédients <em class="muted">(pour {{ servings }} parts)</em>
         </legend>
-        <datalist id="units">
-          <option v-for="u in UNITS" :key="u" :value="u" />
-        </datalist>
         <ol class="form__rows">
           <li v-for="(row, index) in rows" :key="row.key" class="card form__row">
             <IngredientPicker
@@ -825,13 +822,10 @@ function cancel() {
                 :aria-invalid="errorIdFor(`qty-${row.key}`) ? true : undefined"
                 :aria-describedby="errorIdFor(`qty-${row.key}`)"
               />
-              <input
+              <UnitSelect
                 v-model="row.unit"
-                class="field form__unit"
-                list="units"
-                placeholder="Unité"
-                maxlength="30"
-                :aria-label="`Unité de l'ingrédient ${index + 1}`"
+                class="form__unit"
+                :label="`Unité de l'ingrédient ${index + 1}`"
               />
               <button
                 type="button"
