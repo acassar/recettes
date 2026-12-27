@@ -24,6 +24,7 @@ import {
   members,
   recipeGroups,
   recipeIngredients,
+  recipeNotes,
   recipeTags,
   recipes,
   shoppingListItemRecipes,
@@ -32,6 +33,8 @@ import {
   shoppingLists,
 } from '../db/schema.js'
 import { GroupsService, type GroupRow } from '../groups/groups.service.js'
+import { ShoppingGateway } from '../shopping/shopping.gateway.js'
+import { ShoppingService } from '../shopping/shopping.service.js'
 
 type RecipeRow = typeof recipes.$inferSelect
 /** Le client d'une transaction Drizzle a les mêmes requêtes que la base. */
@@ -50,6 +53,8 @@ export class SharingService {
     @Inject(DB) private readonly db: Db,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly groupsService: GroupsService,
+    private readonly shopping: ShoppingService,
+    private readonly gateway: ShoppingGateway,
   ) {}
 
   /** Recette non supprimée et visible dans le groupe, sinon 404. */
@@ -131,7 +136,7 @@ export class SharingService {
    */
   unlink(group: GroupRow, recipeId: string): UnlinkedRecipeDto {
     const recipe = this.getVisible(group, recipeId)
-    return this.db.transaction((tx) => {
+    const { copyId, currentIsOwner } = this.db.transaction((tx) => {
       const others = this.linkedGroups(tx, recipe.id).filter((g) => g.id !== group.id)
       if (!others.length) {
         throw new BadRequestException("Cette recette n'est partagée avec aucun autre groupe.")
@@ -142,18 +147,73 @@ export class SharingService {
       const newOwnerId = movedGroupIds[0]!
       const copyId = this.copyRecipe(tx, recipe, newOwnerId, { keepHistory: true })
 
-      tx.update(recipeGroups)
-        .set({ recipeId: copyId })
-        .where(
-          and(eq(recipeGroups.recipeId, recipe.id), inArray(recipeGroups.groupId, movedGroupIds)),
-        )
-        .run()
-      this.moveFavorites(tx, recipe.id, copyId, movedGroupIds)
-      this.moveShoppingLists(tx, recipe.id, copyId, movedGroupIds)
-      this.settleTitle(tx, recipe.id, recipe.updatedAt)
-      this.settleTitle(tx, copyId, recipe.updatedAt)
-      return { recipeId: currentIsOwner ? recipe.id : copyId }
+      this.moveGroups(tx, recipe, copyId, movedGroupIds)
+      return { copyId, currentIsOwner }
     })
+    this.broadcastListsWith(copyId)
+    return { recipeId: currentIsOwner ? recipe.id : copyId }
+  }
+
+  /**
+   * Supprimer dans le groupe courant seulement. Les autres groupes gardent la
+   * recette telle quelle (même id, mêmes notes, toujours liée entre eux) ; si
+   * le groupe courant la possédait, elle passe au premier groupe qui l'a reçue
+   * parmi ceux qui restent. Le groupe courant retrouve dans sa corbeille une
+   * copie indépendante, notes comprises : la restaurer ne recrée pas le lien.
+   */
+  leave(group: GroupRow, recipeId: string, memberId: string | undefined): void {
+    const recipe = this.getVisible(group, recipeId)
+    const trashedId = this.db.transaction((tx) => {
+      const [heir] = this.linkedGroups(tx, recipe.id).filter((g) => g.id !== group.id)
+      if (!heir) {
+        throw new BadRequestException("Cette recette n'est partagée avec aucun autre groupe.")
+      }
+      const copyId = this.copyRecipe(tx, recipe, group.id, { keepHistory: true })
+      const notes = tx.select().from(recipeNotes).where(eq(recipeNotes.recipeId, recipe.id)).all()
+      if (notes.length) {
+        tx.insert(recipeNotes)
+          .values(notes.map(({ id: _id, ...note }) => ({ ...note, recipeId: copyId })))
+          .run()
+      }
+      this.moveGroups(tx, recipe, copyId, [group.id])
+      tx.update(recipes)
+        .set({ deletedAt: new Date(), updatedByMemberId: memberId ?? null })
+        .where(eq(recipes.id, copyId))
+        .run()
+      if (recipe.ownerGroupId === group.id) {
+        tx.update(recipes)
+          .set({ ownerGroupId: heir.id, updatedAt: recipe.updatedAt })
+          .where(eq(recipes.id, recipe.id))
+          .run()
+      }
+      return copyId
+    })
+    this.broadcastListsWith(trashedId)
+  }
+
+  /** Listes de courses ouvertes ailleurs : elles doivent connaître le nouvel id de la recette. */
+  private broadcastListsWith(recipeId: string): void {
+    const lists = this.db
+      .select({ list: shoppingLists })
+      .from(shoppingLists)
+      .innerJoin(shoppingListRecipes, eq(shoppingListRecipes.listId, shoppingLists.id))
+      .where(and(eq(shoppingListRecipes.recipeId, recipeId), isNull(shoppingLists.archivedAt)))
+      .all()
+    for (const { list } of lists) {
+      this.gateway.broadcastList(list.groupId, this.shopping.toDto(list))
+    }
+  }
+
+  /** Fait passer des groupes sur la copie : liens, favoris, courses et noms propres. */
+  private moveGroups(tx: Tx, recipe: RecipeRow, copyId: string, groupIds: string[]): void {
+    tx.update(recipeGroups)
+      .set({ recipeId: copyId })
+      .where(and(eq(recipeGroups.recipeId, recipe.id), inArray(recipeGroups.groupId, groupIds)))
+      .run()
+    this.moveFavorites(tx, recipe.id, copyId, groupIds)
+    this.moveShoppingLists(tx, recipe.id, copyId, groupIds)
+    this.settleTitle(tx, recipe.id, recipe.updatedAt)
+    this.settleTitle(tx, copyId, recipe.updatedAt)
   }
 
   /**

@@ -9,6 +9,8 @@ import { memberNameSchema, type GroupDto } from './api.js'
  * - Copier : le groupe cible reçoit une nouvelle recette indépendante.
  * - Délier : le groupe courant et les autres ne partagent plus la recette ;
  *   le côté du groupe d'origine garde la recette, l'autre passe sur une copie.
+ * - Supprimer dans ce groupe seulement (`POST /recipes/:id/leave`) : les autres
+ *   gardent la recette, le groupe courant en a une copie dans sa corbeille.
  *
  * Pour agir sur un autre groupe, il faut connaître son lien secret : le front
  * l'envoie dans le corps (`targetToken`), puisqu'il garde les liens des groupes
@@ -75,7 +77,7 @@ export interface SentRecipeDto {
 export interface LinkedGroupDto {
   id: string
   name: string
-  /** Groupe où la recette a été créée. */
+  /** Groupe qui possède la recette (celui de sa création, sauf s'il l'a quittée). */
   isOwner: boolean
 }
 

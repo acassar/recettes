@@ -10,6 +10,7 @@ import {
   ingredients,
   recipeGroups,
   recipeIngredients,
+  recipeNotes,
   recipeTags,
   recipes,
   shoppingListItemRecipes,
@@ -19,6 +20,8 @@ import {
   tags,
 } from '../db/schema.js'
 import { GroupsService, type GroupRow } from '../groups/groups.service.js'
+import type { ShoppingGateway } from '../shopping/shopping.gateway.js'
+import { ShoppingService } from '../shopping/shopping.service.js'
 import { SharingService } from './sharing.service.js'
 
 /** Recette minimale telle que la crée le module recettes : avec la ligne de son groupe. */
@@ -44,13 +47,17 @@ describe('SharingService', () => {
   let config: AppConfig
   let nous: GroupRow
   let club: GroupRow
+  const broadcastList = vi.fn<ShoppingGateway['broadcastList']>()
 
   beforeEach(() => {
+    broadcastList.mockClear()
     db = openReadyDatabase(':memory:')
     const dataDir = mkdtempSync(join(tmpdir(), 'recettes-sharing-'))
     config = loadConfig({ DATA_DIR: dataDir })
     groupsService = new GroupsService(db)
-    sharing = new SharingService(db, config, groupsService)
+    sharing = new SharingService(db, config, groupsService, new ShoppingService(db), {
+      broadcastList,
+    } as unknown as ShoppingGateway)
     nous = groupsService.createGroup('Maison')
     club = groupsService.createGroup('Club')
   })
@@ -237,5 +244,101 @@ describe('SharingService', () => {
         .all()
         .every((l) => l.title === null),
     ).toBe(true)
+  })
+
+  describe('supprimer dans un groupe seulement', () => {
+    /** Partage daté : l'ordre de réception ne dépend pas de la vitesse du test. */
+    function share(recipeId: string, target: GroupRow, receivedAt: number) {
+      sharing.send(nous, recipeId, { targetToken: target.token, mode: 'share' })
+      db.update(recipeGroups)
+        .set({ createdAt: new Date(receivedAt) })
+        .where(eq(recipeGroups.groupId, target.id))
+        .run()
+    }
+    const row = (id: string) => db.select().from(recipes).where(eq(recipes.id, id)).get()!
+
+    it('laisse la recette aux autres et la confie au premier groupe qui l’a reçue', () => {
+      const alice = groupsService.addMember(nous, 'Alice')
+      const david = groupsService.addMember(club, 'David')
+      const amis = groupsService.createGroup('Amis')
+      const recipe = insertRecipe(db, nous, { createdByMemberId: alice.id })
+      share(recipe.id, amis, 2000)
+      share(recipe.id, club, 1000)
+      db.insert(favorites)
+        .values([
+          { memberId: alice.id, recipeId: recipe.id },
+          { memberId: david.id, recipeId: recipe.id },
+        ])
+        .run()
+      db.insert(recipeNotes)
+        .values({ recipeId: recipe.id, memberId: alice.id, text: 'Avec de la muscade' })
+        .run()
+
+      sharing.leave(nous, recipe.id, alice.id)
+
+      // Même recette, inchangée, toujours liée entre les groupes restants.
+      expect(row(recipe.id)).toEqual({ ...recipe, ownerGroupId: club.id })
+      expect(sharing.links(amis, recipe.id).groups).toEqual([
+        { id: club.id, name: 'Club', isOwner: true },
+        { id: amis.id, name: 'Amis', isOwner: false },
+      ])
+
+      const [mine] = titles(nous)
+      expect(mine!.id).not.toBe(recipe.id)
+      expect(row(mine!.id)).toMatchObject({
+        ownerGroupId: nous.id,
+        createdByMemberId: alice.id,
+        updatedByMemberId: alice.id,
+        deletedAt: expect.any(Date),
+      })
+      const notesOf = (id: string) =>
+        db.select().from(recipeNotes).where(eq(recipeNotes.recipeId, id)).all()
+      expect(notesOf(recipe.id)).toHaveLength(1)
+      expect(notesOf(mine!.id)).toMatchObject([{ text: 'Avec de la muscade', memberId: alice.id }])
+      const favs = db.select().from(favorites).all()
+      expect(favs.find((f) => f.memberId === alice.id)?.recipeId).toBe(mine!.id)
+      expect(favs.find((f) => f.memberId === david.id)?.recipeId).toBe(recipe.id)
+    })
+
+    it('prévient les listes de courses ouvertes du nouvel id', () => {
+      const recipe = insertRecipe(db, nous)
+      share(recipe.id, club, 1000)
+      for (const [group, archivedAt] of [
+        [nous, null],
+        [nous, new Date()],
+        [club, null],
+      ] as const) {
+        const list = db
+          .insert(shoppingLists)
+          .values({ groupId: group.id, name: 'Courses', archivedAt })
+          .returning()
+          .get()
+        db.insert(shoppingListRecipes)
+          .values({ listId: list.id, recipeId: recipe.id, servings: 4 })
+          .run()
+      }
+      sharing.leave(nous, recipe.id, undefined)
+      const mine = titles(nous)[0]!.id
+      expect(broadcastList).toHaveBeenCalledExactlyOnceWith(
+        nous.id,
+        expect.objectContaining({ recipes: [expect.objectContaining({ recipeId: mine })] }),
+      )
+    })
+
+    it('ne change pas de propriétaire quand un groupe invité la supprime', () => {
+      const recipe = insertRecipe(db, nous)
+      share(recipe.id, club, 1000)
+      sharing.leave(club, recipe.id, undefined)
+      expect(row(recipe.id)).toEqual(recipe)
+      expect(sharing.links(nous, recipe.id).groups).toHaveLength(1)
+      expect(row(titles(club)[0]!.id).deletedAt).not.toBeNull()
+    })
+
+    it('refuse une recette qui n’est que dans ce groupe', () => {
+      const recipe = insertRecipe(db, nous)
+      expect(() => sharing.leave(nous, recipe.id, undefined)).toThrow(BadRequestException)
+      expect(row(recipe.id).deletedAt).toBeNull()
+      expect(() => sharing.leave(club, recipe.id, undefined)).toThrow(NotFoundException)
+    })
   })
 })

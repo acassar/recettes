@@ -6,7 +6,7 @@ import {
   type SentRecipeDto,
   type UnlinkedRecipeDto,
 } from '@recettes/shared'
-import { CurrentGroup, GroupTokenGuard } from '../groups/group-token.guard.js'
+import { CurrentGroup, CurrentMemberId, GroupTokenGuard } from '../groups/group-token.guard.js'
 import type { GroupRow } from '../groups/groups.service.js'
 import { SharingService } from './sharing.service.js'
 
@@ -37,5 +37,16 @@ export class SharingController {
   @HttpCode(200)
   unlink(@CurrentGroup() group: GroupRow, @Param('id') id: string): UnlinkedRecipeDto {
     return this.sharing.unlink(group, id)
+  }
+
+  /** Supprimer dans ce groupe seulement : les autres groupes gardent la recette. */
+  @Post(':id/leave')
+  @HttpCode(204)
+  leave(
+    @CurrentGroup() group: GroupRow,
+    @CurrentMemberId() memberId: string | undefined,
+    @Param('id') id: string,
+  ): void {
+    this.sharing.leave(group, id, memberId)
   }
 }

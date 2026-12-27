@@ -118,7 +118,10 @@ export const recipes = sqliteTable(
     sourceUrl: text('source_url'),
     /** Chemin de la photo compressée, relatif au dossier des photos. */
     photoPath: text('photo_path'),
-    /** Groupe où la recette a été créée (les autres groupes la voient « liée »). */
+    /**
+     * Groupe qui possède la recette : celui où elle a été créée, ou celui qui en
+     * a hérité quand ce dernier l'a supprimée chez lui (les autres la voient « liée »).
+     */
     ownerGroupId: text('owner_group_id')
       .notNull()
       .references(() => groups.id, { onDelete: 'cascade' }),
