@@ -356,16 +356,13 @@ export function isoWeek(date: Date): { year: number; week: number } {
 
 /**
  * « Recette de la semaine » : une recette tirée parmi celles proposées, la même
- * toute la semaine pour tout le monde. Les recettes avec photo passent avant.
+ * toute la semaine pour tout le monde. Avec ou sans photo, toutes participent.
  */
-export function recipeOfTheWeek<T extends Pick<RecipeSummaryDto, 'id' | 'photoUrl'>>(
+export function recipeOfTheWeek<T extends Pick<RecipeSummaryDto, 'id'>>(
   recipes: readonly T[],
   date: Date = new Date(),
 ): T | null {
-  const withPhoto = recipes.filter((r) => r.photoUrl)
-  const pool = [...(withPhoto.length ? withPhoto : recipes)].sort((a, b) =>
-    a.id.localeCompare(b.id),
-  )
+  const pool = [...recipes].sort((a, b) => a.id.localeCompare(b.id))
   if (pool.length === 0) return null
   const { year, week } = isoWeek(date)
   return pool[(year * 53 + week) % pool.length] ?? null

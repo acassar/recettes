@@ -266,12 +266,15 @@ describe('accueil', () => {
     expect(seasonalRecipes(all, 8)).toEqual([])
   })
 
-  it('recette de la semaine : stable dans la semaine, photo d’abord', () => {
+  it('recette de la semaine : stable dans la semaine, avec ou sans photo', () => {
     const monday = new Date(2026, 11, 14)
     const sunday = new Date(2026, 11, 20)
     expect(recipeOfTheWeek(all, monday)).toBe(recipeOfTheWeek(all, sunday))
     const withPhoto = { ...pates, photoUrl: '/api/photos/x.webp' }
-    expect(recipeOfTheWeek([gratin, withPhoto, tarte], monday)).toBe(withPhoto)
+    // Trois semaines de suite : chaque recette passe une fois, photo ou non.
+    const mixed = [gratin, withPhoto, tarte]
+    const picks = [30, 37, 44].map((day) => recipeOfTheWeek(mixed, new Date(2026, 10, day)))
+    expect(new Set(picks)).toEqual(new Set(mixed))
     expect(recipeOfTheWeek([], monday)).toBeNull()
     // Semaine à cheval sur deux années : même recette du lundi au dimanche.
     const pool = [gratin, tarte, potAuFeu, pates, saumon]
