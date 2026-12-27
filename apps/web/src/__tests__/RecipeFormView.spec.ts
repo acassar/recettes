@@ -4,8 +4,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { routes } from '@/router'
 import RecipeFormView from '@/views/RecipeFormView.vue'
-import { STORAGE_KEY } from '@/stores/session'
-import { group, mockFetch } from './helpers'
+import { draftKey } from '@/recipes/draft'
+import { group, mockFetch, setReadySession } from './helpers'
 import { catalog, recipe } from './recipes'
 
 async function mountView(id?: string) {
@@ -28,10 +28,8 @@ describe('Formulaire de recette', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     // Session complète : la navigation vers les autres écrans n'est pas redirigée.
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ activeToken: 'secret', members: { secret: 'm1' } }),
-    )
+    localStorage.clear()
+    setReadySession()
   })
 
   it('crée une recette avec un ingrédient choisi dans le catalogue', async () => {
@@ -285,5 +283,99 @@ describe('Formulaire de recette', () => {
     expect(wrapper.find('h1').text()).toBe('Nouvelle recette')
     expect(titleInput().value).toBe('')
     wrapper.unmount()
+  })
+
+  describe('brouillon', () => {
+    type Wrapper = Awaited<ReturnType<typeof mountView>>['wrapper']
+    const titleOf = (w: Wrapper) => w.get('input[placeholder="Velouté de potimarron"]')
+    const valueOf = (w: Wrapper, label: string) =>
+      (w.get(`[aria-label="${label}"]`).element as HTMLInputElement).value
+    const button = (w: Wrapper, text: string) => w.findAll('button').find((b) => b.text() === text)!
+    const stored = () => localStorage.getItem(draftKey(group.id))
+
+    async function startDraft() {
+      const { wrapper } = await mountView()
+      await titleOf(wrapper).setValue('Cookies')
+      await wrapper.get('[aria-label="Ingrédient 1"]').setValue('echa')
+      await wrapper.get('.picker__option').trigger('click')
+      await wrapper.get('[aria-label="Quantité de l\'ingrédient 1"]').setValue('1,5')
+      await button(wrapper, 'Ajouter une étape').trigger('click')
+      await wrapper.get('[aria-label="Étape 2"]').setValue('Cuire.')
+      return wrapper
+    }
+
+    it('retrouve la saisie après être sorti du formulaire', async () => {
+      let sent: { ingredients: unknown[] } | undefined
+      mockGroupFetch((url, init) => {
+        if (url === '/api/ingredients') return { body: catalog }
+        if (init.method === 'POST') sent = JSON.parse(String(init.body))
+        return { status: 201, body: recipe({ id: 'new' }) }
+      })
+      ;(await startDraft()).unmount()
+
+      const { wrapper } = await mountView()
+      expect((titleOf(wrapper).element as HTMLInputElement).value).toBe('Cookies')
+      expect(valueOf(wrapper, 'Ingrédient 1')).toBe('Échalote')
+      expect(valueOf(wrapper, 'Étape 2')).toBe('Cuire.')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(sent?.ingredients).toEqual([
+        expect.objectContaining({ ingredientId: 'i3', quantity: 1.5 }),
+      ])
+      // Enregistrée : le prochain ajout repart de zéro.
+      expect(stored()).toBeNull()
+      wrapper.unmount()
+    })
+
+    it('garde le brouillon si l’enregistrement échoue', async () => {
+      mockGroupFetch((url) =>
+        url === '/api/ingredients' ? { body: catalog } : { status: 500, body: {} },
+      )
+      const wrapper = await startDraft()
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+      expect(stored()).toContain('Cookies')
+      wrapper.unmount()
+    })
+
+    it('efface tout après confirmation', async () => {
+      mockGroupFetch(() => ({ body: catalog }))
+      const wrapper = await startDraft()
+      await button(wrapper, 'Tout effacer').trigger('click')
+      expect(stored()).toContain('Cookies')
+      await button(wrapper, 'Effacer').trigger('click')
+      expect((titleOf(wrapper).element as HTMLInputElement).value).toBe('')
+      expect(wrapper.find('[aria-label="Étape 2"]').exists()).toBe(false)
+      expect(stored()).toBeNull()
+      expect(button(wrapper, 'Tout effacer').attributes('disabled')).toBeDefined()
+      wrapper.unmount()
+    })
+
+    it('garde le nom d’un ingrédient supprimé du catalogue entre-temps', async () => {
+      let current = catalog
+      mockGroupFetch(() => ({ body: current }))
+      ;(await startDraft()).unmount()
+      current = catalog.filter((c) => c.id !== 'i3')
+      const { wrapper } = await mountView()
+      expect(valueOf(wrapper, 'Ingrédient 1')).toBe('Échalote')
+      expect(wrapper.text()).toContain('Hors catalogue')
+      wrapper.unmount()
+    })
+
+    it('ne mélange pas le brouillon avec la modification d’une recette', async () => {
+      mockGroupFetch((url) => (url === '/api/ingredients' ? { body: catalog } : { body: recipe() }))
+      const wrapper = await startDraft()
+      const before = stored()
+      await wrapper.setProps({ id: 'r1' })
+      await flushPromises()
+      expect(button(wrapper, 'Tout effacer')).toBeUndefined()
+      await titleOf(wrapper).setValue('Velouté rapide')
+      expect(stored()).toBe(before)
+      await wrapper.setProps({ id: undefined })
+      await flushPromises()
+      expect((titleOf(wrapper).element as HTMLInputElement).value).toBe('Cookies')
+      wrapper.unmount()
+    })
   })
 })

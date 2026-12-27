@@ -23,11 +23,20 @@ import AppIcon from '@/components/AppIcon.vue'
 import IngredientPicker from '@/components/IngredientPicker.vue'
 import ReplaceableIngredient from '@/components/ReplaceableIngredient.vue'
 import { isSeasonalProduce } from '@/recipes/format'
+import {
+  readDraft,
+  readDraftPhoto,
+  writeDraft,
+  writeDraftPhoto,
+  type RecipeDraft,
+} from '@/recipes/draft'
 import { shrinkPhoto } from '@/recipes/photo'
+import { useSessionStore } from '@/stores/session'
 
 /** Sans `id` : nouvelle recette. Avec : modification. */
 const props = defineProps<{ id?: string }>()
 const router = useRouter()
+const session = useSessionStore()
 
 interface IngredientRow {
   key: number
@@ -114,6 +123,94 @@ const allTags = computed(() => [
   ...tags.value.filter((t) => !(SUGGESTED_TAGS as readonly string[]).includes(t)),
 ])
 
+/* Brouillon (création seulement) */
+const snapshot = computed<RecipeDraft>(() => ({
+  title: title.value,
+  description: description.value,
+  course: course.value,
+  servings: servings.value,
+  prep: prep.value,
+  cook: cook.value,
+  rest: rest.value,
+  difficulty: difficulty.value,
+  rows: rows.value.map((r) => ({
+    ingredientId: r.ingredient?.id ?? null,
+    search: r.search,
+    quantity: r.quantity,
+    unit: r.unit,
+    note: r.note,
+    section: r.section,
+    optional: r.optional,
+    replaceable: r.replaceable,
+    substituteIds: r.substitutes.map((s) => s.id),
+  })),
+  steps: steps.value.map((s) => s.text),
+  tags: tags.value,
+  customTag: customTag.value,
+  sourceUrl: sourceUrl.value,
+}))
+const snapshotJson = computed(() => JSON.stringify(snapshot.value))
+/** Le formulaire vide, tel qu'il est au montage. */
+const blankJson = snapshotJson.value
+const isBlank = computed(() => snapshotJson.value === blankJson && !newPhoto.value)
+
+/** Groupe dont on tient le brouillon ; `null` tant qu'il n'est pas repris, ou en modification. */
+const draftGroupId = ref<string | null>(null)
+const confirmingClear = ref(false)
+
+watch(snapshotJson, (json) => {
+  if (!draftGroupId.value) return
+  writeDraft(draftGroupId.value, json === blankJson ? null : snapshot.value)
+})
+watch(newPhoto, (photo) => {
+  if (draftGroupId.value) void writeDraftPhoto(draftGroupId.value, photo)
+})
+
+function restoreDraft(draft: RecipeDraft) {
+  const inCatalog = (id: string | null) => catalog.value.find((c) => c.id === id) ?? null
+  title.value = draft.title
+  description.value = draft.description
+  course.value = draft.course
+  servings.value = draft.servings
+  prep.value = draft.prep
+  cook.value = draft.cook
+  rest.value = draft.rest
+  difficulty.value = draft.difficulty
+  rows.value = draft.rows.map(({ ingredientId, substituteIds, ...row }) => {
+    // Supprimé du catalogue entre-temps : la ligne garde son nom, hors catalogue.
+    const ingredient = inCatalog(ingredientId)
+    return {
+      ...row,
+      key: nextKey++,
+      ingredient,
+      search: ingredient?.name ?? row.search,
+      replaceable: ingredient ? row.replaceable : null,
+      substitutes: ingredient ? substituteIds.flatMap((id) => inCatalog(id) ?? []) : [],
+    }
+  })
+  steps.value = draft.steps.map((text) => ({ key: nextKey++, text }))
+  tags.value = draft.tags
+  customTag.value = draft.customTag
+  sourceUrl.value = draft.sourceUrl
+}
+
+/** La recette est enregistrée : son brouillon ne doit plus revenir. */
+function dropDraft() {
+  if (!draftGroupId.value) return
+  writeDraft(draftGroupId.value, null)
+  void writeDraftPhoto(draftGroupId.value, null)
+  draftGroupId.value = null
+}
+
+/** « Tout effacer » : formulaire vide ; le brouillon suit. */
+function clearAll() {
+  confirmingClear.value = false
+  clearErrors()
+  reset()
+  if (photoInput.value) photoInput.value.value = ''
+  document.getElementById(fieldId('title'))?.focus()
+}
+
 /**
  * « Ajouter » depuis une modification réutilise le même composant : on repart
  * d'un formulaire vide (ou de l'autre recette) à chaque changement d'`id`.
@@ -121,17 +218,27 @@ const allTags = computed(() => [
 watch(
   () => props.id,
   async (id) => {
+    draftGroupId.value = null
+    confirmingClear.value = false
     reset()
     clearErrors()
     loading.value = true
+    const groupId = id ? null : (session.group?.id ?? null)
     try {
-      const [ingredients, recipe] = await Promise.all([
+      const [ingredients, recipe, draftPhoto] = await Promise.all([
         api<IngredientDto[]>('/ingredients'),
         id ? api<RecipeDto>(`/recipes/${encodeURIComponent(id)}`) : null,
+        groupId ? readDraftPhoto(groupId) : null,
       ])
       if (id !== props.id) return
       catalog.value = ingredients
       if (recipe) fill(recipe)
+      if (groupId) {
+        const draft = readDraft(groupId)
+        if (draft) restoreDraft(draft)
+        if (draftPhoto) setPhoto(draftPhoto)
+        draftGroupId.value = groupId
+      }
     } catch (e) {
       if (id !== props.id) return
       loadError.value =
@@ -263,7 +370,10 @@ function addCustomTag() {
 /* Photo */
 function onPhotoChosen(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
+  if (file) setPhoto(file)
+}
+
+function setPhoto(file: File) {
   if (newPhotoPreview.value) URL.revokeObjectURL(newPhotoPreview.value)
   newPhoto.value = file
   newPhotoPreview.value = URL.createObjectURL(file)
@@ -465,6 +575,7 @@ async function save() {
       method: isEdit.value ? 'PUT' : 'POST',
       body: JSON.stringify(input),
     })
+    dropDraft()
     if (photo) {
       const form = new FormData()
       form.append('photo', photo, 'photo.jpg')
@@ -524,6 +635,27 @@ function cancel() {
     <p v-else-if="loadError" class="error" role="alert">{{ loadError }}</p>
 
     <form v-else class="form__body" novalidate @submit.prevent="save">
+      <div v-if="draftGroupId" class="form__draft">
+        <template v-if="confirmingClear">
+          <p>Effacer toute ta saisie&nbsp;?</p>
+          <button type="button" class="btn btn--ghost" @click="confirmingClear = false">
+            Annuler
+          </button>
+          <button type="button" class="btn btn--danger" @click="clearAll">Effacer</button>
+        </template>
+        <template v-else>
+          <p class="muted">Brouillon gardé sur cet appareil.</p>
+          <button
+            type="button"
+            class="btn btn--ghost"
+            :disabled="isBlank || saving"
+            @click="confirmingClear = true"
+          >
+            Tout effacer
+          </button>
+        </template>
+      </div>
+
       <!-- Photo -->
       <div class="form__photo" :class="{ 'form__photo--empty': !photoShown }">
         <img v-if="photoShown" :src="photoShown" alt="Photo du plat" />
@@ -869,7 +1001,9 @@ function cancel() {
       <p v-if="error" ref="errorBox" class="error" role="alert">{{ error }}</p>
 
       <div class="form__actions">
-        <button type="button" class="btn btn--ghost" @click="cancel">Annuler</button>
+        <button type="button" class="btn btn--ghost" @click="cancel">
+          {{ isEdit ? 'Annuler' : 'Retour' }}
+        </button>
         <button type="submit" class="btn" :disabled="saving">
           {{ saving ? 'Enregistrement…' : 'Enregistrer' }}
         </button>
@@ -906,6 +1040,23 @@ function cancel() {
   gap: 6px;
   color: var(--c-muted);
   font-size: 14px;
+}
+
+.form__draft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.form__draft p {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+}
+
+.form__draft .btn {
+  flex: none;
+  min-height: 44px;
 }
 
 .form__unlisted {
