@@ -285,8 +285,9 @@ Côté technique (`vite-plugin-pwa`, réglages dans `apps/web/vite.config.ts`) :
   ouverte garde l'ancienne version et affiche le bandeau « Nouvelle version
   disponible » avec « Mettre à jour » (`src/pwa/update.ts`, `UpdateBanner.vue`).
   Sans y toucher, la nouvelle version arrive à la prochaine ouverture. Le bandeau
-  attend la fin des saisies en cours (`useHoldUpdate()`, à appeler dans tout écran
-  avec une saisie) et des écritures vers l'API (`api()` s'en charge). Si un écran
+  n'apparaît pas pendant les saisies en cours (`useHoldUpdate()`, à appeler dans tout écran
+  avec une saisie) ni pendant une écriture vers l'API (`api()` s'en charge) ;
+  déjà affiché, il reste et son bouton attend. Si un écran
   de l'ancienne version n'existe plus, l'app le charge directement dans la nouvelle.
 - **Icônes** : PNG dans `apps/web/public/`, tirés de `favicon.svg` par
   `pnpm --filter @recettes/web icons` (à relancer si le favicon change).

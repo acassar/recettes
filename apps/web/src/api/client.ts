@@ -24,7 +24,7 @@ export class ApiError extends Error {
 
 /**
  * Appelle l'API (`/api/...`) en JSON, avec le jeton du groupe et le membre courant.
- * Pendant une écriture, le bandeau de mise à jour attend : recharger la couperait,
+ * Pendant une écriture, la mise à jour de l'app attend : recharger la couperait,
  * ou perdrait sa réponse (le nouveau lien d'un groupe, par exemple).
  */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {

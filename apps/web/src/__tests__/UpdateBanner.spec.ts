@@ -96,11 +96,13 @@ describe('bandeau de mise à jour', () => {
     typing.value = false
     await flushPromises()
     expect(wrapper.text()).toContain(BANNER)
+    // Déjà affiché, il reste (la page ne saute pas) et son bouton attend.
     typing.value = true
     await flushPromises()
-    expect(wrapper.text()).not.toContain(BANNER)
-    await router.push('/')
     expect(wrapper.text()).toContain(BANNER)
+    expect(wrapper.get('button').attributes('disabled')).toBeDefined()
+    await router.push('/')
+    expect(wrapper.get('button').attributes('disabled')).toBeUndefined()
   })
 
   it("cherche une nouvelle version au retour dans l'app, même hors ligne", async () => {

@@ -18,8 +18,13 @@ let missingChunk = false
 window.addEventListener('vite:preloadError', () => {
   missingChunk = true
 })
+let latest = ''
+router.beforeEach((to) => {
+  latest = to.fullPath
+})
 router.onError((_error, to, from) => {
-  if (!missingChunk) return
+  // La personne a pu aller ailleurs pendant que cet écran chargeait.
+  if (!missingChunk || to.fullPath !== latest) return
   const open = () => window.location.assign(to.fullPath)
   // Retour ou Suivant : l'adresse a déjà changé et le routeur vient de demander à
   // l'historique de revenir en arrière. On attend que ce soit fait pour ouvrir l'écran.

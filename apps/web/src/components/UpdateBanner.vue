@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { updateReady } from '@/pwa/update'
+import { updateHeld, updateShown } from '@/pwa/update'
 
 const reload = () => window.location.reload()
 </script>
@@ -7,9 +7,11 @@ const reload = () => window.location.reload()
 <template>
   <!-- La zone « status » existe avant son contenu, sinon les lecteurs d'écran ne l'annoncent pas. -->
   <div class="update" role="status">
-    <div v-if="updateReady" class="update__bar">
+    <div v-if="updateShown" class="update__bar">
       <p class="update__text">Nouvelle version disponible</p>
-      <button type="button" class="update__btn" @click="reload">Mettre à jour</button>
+      <button type="button" class="update__btn" :disabled="updateHeld" @click="reload">
+        Mettre à jour
+      </button>
     </div>
   </div>
 </template>
@@ -51,6 +53,11 @@ const reload = () => window.location.reload()
   font-size: 15px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.update__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .update__btn:focus-visible {

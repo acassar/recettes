@@ -11,6 +11,7 @@ import {
   type SearchFilters,
 } from '@recettes/shared'
 import { useFilterContext } from '@/composables/useFilterContext'
+import { useHoldUpdate } from '@/pwa/update'
 import { useRecipesStore } from '@/stores/recipes'
 import { filterSections, ingredientOptions, type FilterOption } from '@/utils/filterOptions'
 import { pluralRecipes } from '@/utils/format'
@@ -26,6 +27,8 @@ const ctx = useFilterContext()
 const month = currentMonth()
 
 const draft = ref<SearchFilters>(filtersFromQuery(route.query))
+const applied = JSON.stringify(draft.value)
+useHoldUpdate(() => JSON.stringify(draft.value) !== applied)
 const sections = computed(() => filterSections(ctx.value))
 const chosenIngredients = computed(() => ingredientOptions(draft.value, ctx.value))
 const count = computed(() => searchRecipes(recipes.summaries, draft.value, month).length)

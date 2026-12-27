@@ -30,7 +30,9 @@ const renaming = ref(false)
 const renamedTo = ref('')
 const renameError = ref<string | null>(null)
 
-useHoldUpdate(() => renaming.value || namingPrivately.value || newName.value !== '')
+useHoldUpdate(
+  () => renaming.value || namingPrivately.value || (creating.value && newName.value !== ''),
+)
 
 /** Place le curseur dans le champ dès qu'il apparaît. */
 const vFocus = { mounted: (el: HTMLElement) => el.focus() }
