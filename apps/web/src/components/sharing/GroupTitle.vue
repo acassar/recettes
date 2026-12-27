@@ -6,6 +6,7 @@
 import { computed, ref } from 'vue'
 import { recipeGroupTitleInputSchema, type RecipeDto } from '@recettes/shared'
 import { api } from '@/api/client'
+import { useHoldUpdate } from '@/pwa/update'
 import { useRecipesStore } from '@/stores/recipes'
 
 const props = defineProps<{ recipe: RecipeDto }>()
@@ -13,6 +14,7 @@ const emit = defineEmits<{ renamed: [groupTitle: string | null] }>()
 
 const recipes = useRecipesStore()
 const editing = ref(false)
+useHoldUpdate(() => editing.value)
 const title = ref('')
 const busy = ref(false)
 const error = ref<string | null>(null)

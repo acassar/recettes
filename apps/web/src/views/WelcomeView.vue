@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { newGroupInputSchema } from '@recettes/shared'
+import { useHoldUpdate } from '@/pwa/update'
 import { useSessionStore, type DeviceGroup } from '@/stores/session'
 import { parseGroupLink } from '@/utils/groupLink'
 
@@ -42,6 +43,11 @@ async function create() {
 
 const pasted = ref('')
 const pasteError = ref<string | null>(null)
+// Le lien d'un groupe tout juste créé doit aussi rester à l'écran.
+useHoldUpdate(
+  () =>
+    created.value !== null || [groupName, memberName, pasted].some((field) => field.value !== ''),
+)
 
 /**
  * L'app installée sur l'écran d'accueil (surtout sur iPhone) ne voit pas

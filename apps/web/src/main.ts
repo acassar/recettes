@@ -4,6 +4,7 @@ import './styles/main.css'
 
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
+import { START_LOCATION } from 'vue-router'
 
 import App from './App.vue'
 import router from './router'
@@ -17,8 +18,16 @@ let missingChunk = false
 window.addEventListener('vite:preloadError', () => {
   missingChunk = true
 })
-router.onError((_error, to) => {
-  if (missingChunk) window.location.assign(to.fullPath)
+router.onError((_error, to, from) => {
+  if (!missingChunk) return
+  const open = () => window.location.assign(to.fullPath)
+  // Retour ou Suivant : l'adresse a déjà changé et le routeur vient de demander à
+  // l'historique de revenir en arrière. On attend que ce soit fait pour ouvrir l'écran.
+  const reverting =
+    from !== START_LOCATION &&
+    router.resolve(to.fullPath).href === window.location.pathname + window.location.search
+  if (reverting) window.addEventListener('popstate', open, { once: true })
+  else open()
 })
 
 const app = createApp(App)

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { memberNameSchema } from '@recettes/shared'
 import { ApiError } from '@/api/client'
 import MemberAvatar from '@/components/MemberAvatar.vue'
+import { useHoldUpdate } from '@/pwa/update'
 import { groupDisplayName, useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ token: string }>()
@@ -14,6 +15,7 @@ const router = useRouter()
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const newName = ref('')
+useHoldUpdate(() => newName.value !== '')
 const joinError = ref<string | null>(null)
 const joining = ref(false)
 

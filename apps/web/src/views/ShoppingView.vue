@@ -11,6 +11,7 @@ import {
 import AppIcon from '@/components/AppIcon.vue'
 import MemberAvatar from '@/components/MemberAvatar.vue'
 import ShoppingListPicker from '@/components/ShoppingListPicker.vue'
+import { useHoldUpdate } from '@/pwa/update'
 import { useSessionStore } from '@/stores/session'
 import { useShoppingStore } from '@/stores/shopping'
 import { joinNames, listLabel } from '@/utils/shoppingLists'
@@ -23,6 +24,7 @@ const shopping = useShoppingStore()
 const loading = ref(true)
 const error = ref<string | null>(null)
 const newLabel = ref('')
+useHoldUpdate(() => newLabel.value !== '')
 const addError = ref<string | null>(null)
 const adding = ref(false)
 /** Question posée avant de vider ou de supprimer la liste. */
