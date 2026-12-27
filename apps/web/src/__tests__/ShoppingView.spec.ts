@@ -476,6 +476,21 @@ describe('Ajouter aux courses', () => {
     expect(deletes().map(([url]) => url)).toEqual(['/api/shopping-list/recipes/r1'])
   })
 
+  it('demande avant de retirer un article', async () => {
+    const fetch = mockFetch((url) => ({
+      body: url.startsWith('/api/shopping-list') ? list : group,
+    }))
+    const wrapper = await mountWithSession(ShoppingView)
+    const { request, answer } = useConfirm()
+    const deletes = () => fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE')
+    await wrapper.get('[aria-label="Retirer Poireau"]').trigger('click')
+    expect(request.value?.title).toBe('Retirer « Poireau » de la liste ?')
+    expect(deletes()).toHaveLength(0)
+    answer(true)
+    await flushPromises()
+    expect(deletes().map(([url]) => url)).toEqual(['/api/shopping-list/items/i1'])
+  })
+
   it('oublie la question si la liste est supprimée ailleurs', async () => {
     localStorage.setItem('recettes.shopping.selected', '{"m1":"l2"}')
     const l2 = { ...list, id: 'l2', memberIds: ['m1', 'm2'] }

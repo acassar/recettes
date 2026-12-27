@@ -151,6 +151,14 @@ async function removeRecipe(recipe: ShoppingListDto['recipes'][number]) {
   if (confirmed) await run(() => shopping.removeRecipe(recipe.recipeId))
 }
 
+async function removeItem(item: ShoppingItemDto) {
+  const confirmed = await ask({
+    title: `Retirer « ${item.label} » de la liste ?`,
+    action: 'Retirer',
+  })
+  if (confirmed) await run(() => shopping.removeItem(item.id))
+}
+
 async function addItem() {
   addError.value = null
   const parsed = addShoppingItemSchema.safeParse({ label: newLabel.value })
@@ -302,7 +310,7 @@ async function share() {
               type="button"
               class="shop__remove"
               :aria-label="`Retirer ${item.label}`"
-              @click="run(() => shopping.removeItem(item.id))"
+              @click="removeItem(item)"
             >
               <AppIcon name="close" :size="18" />
             </button>
