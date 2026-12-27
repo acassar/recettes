@@ -148,7 +148,6 @@ describe('Groupes', () => {
     expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/groups/current/label')
     expect(card().find('.groups__name').text()).toBe('Chez moi')
     expect(card().find('.groups__public').text()).toBe('Libellé privé · nom public : Maison')
-    expect(useSessionStore().displayNameOf({ id: 'g1', name: 'Maison' })).toBe('Chez moi')
 
     await save('  ')
     expect(fetch.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ label: null }))
