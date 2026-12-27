@@ -10,8 +10,10 @@ import {
 } from '@recettes/shared'
 import AppIcon from '@/components/AppIcon.vue'
 import MemberAvatar from '@/components/MemberAvatar.vue'
+import ShoppingListPicker from '@/components/ShoppingListPicker.vue'
 import { useSessionStore } from '@/stores/session'
 import { useShoppingStore } from '@/stores/shopping'
+import { joinNames, listLabel } from '@/utils/shoppingLists'
 
 const HIDE_KEY = 'recettes.shopping.hideChecked'
 
@@ -23,7 +25,8 @@ const error = ref<string | null>(null)
 const newLabel = ref('')
 const addError = ref<string | null>(null)
 const adding = ref(false)
-const confirmClear = ref(false)
+/** Question posée avant de vider ou de supprimer la liste. */
+const confirming = ref<'clear' | 'remove' | null>(null)
 const shareNote = ref<string | null>(null)
 function readHideChecked(): boolean {
   try {
@@ -46,6 +49,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Une erreur es
 
 onMounted(async () => {
   shopping.connect()
+  // Sans elles, il manque juste le choix « Avec qui ? ».
+  shopping.loadRestricted().catch(() => undefined)
   try {
     await shopping.load()
   } catch (e) {
@@ -55,7 +60,10 @@ onMounted(async () => {
   }
 })
 
-onUnmounted(() => shopping.disconnect())
+onUnmounted(() => {
+  shopping.disconnect()
+  shopping.notice = null
+})
 
 const members = computed(() => session.group?.members ?? [])
 const memberName = (id: string | null) =>
@@ -70,10 +78,32 @@ const companions = computed(() =>
 const companionsText = computed(() => {
   const names = companions.value.map((m) => m.name)
   if (names.length === 0) return null
-  const joined =
-    names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} et ${names.at(-1)}`
-  return `${joined} ${names.length === 1 ? 'fait' : 'font'} les courses avec toi`
+  return `${joinNames(names)} ${names.length === 1 ? 'fait' : 'font'} les courses avec toi`
 })
+
+/** « Tout le groupe », « Avec Bruno » ou « Juste moi ». */
+const audience = computed(() =>
+  listLabel(shopping.list?.memberIds ?? null, members.value, session.memberId),
+)
+const isRestricted = computed(() => shopping.selectedId !== null)
+const alone = computed(() => shopping.list?.memberIds?.length === 1)
+const liveText = computed(() => {
+  if (alone.value) return 'Cette liste est juste pour toi.'
+  return isRestricted.value
+    ? 'Les coches se mettent à jour en direct, seulement chez les personnes de cette liste.'
+    : 'Les coches se mettent à jour en direct sur tous les téléphones du groupe.'
+})
+
+// La question portait sur la liste qu'on vient de quitter.
+watch(
+  () => shopping.selectedId,
+  () => {
+    confirming.value = null
+    error.value = null
+    // Écrit pour la liste supprimée, l'article n'a pas à partir dans celle du groupe.
+    if (shopping.notice) newLabel.value = ''
+  },
+)
 
 const items = computed(() => shopping.list?.items ?? [])
 const doneCount = computed(() => items.value.filter((i) => i.checked).length)
@@ -126,9 +156,18 @@ async function addItem() {
   }
 }
 
-async function clearList() {
-  confirmClear.value = false
-  await run(() => shopping.clear())
+const confirmText = computed(() => {
+  const removing = confirming.value === 'remove'
+  if (alone.value) return removing ? 'Supprimer ta liste ?' : 'Vider toute ta liste ?'
+  if (!isRestricted.value) return 'Vider toute la liste pour tout le groupe ?'
+  const who = audience.value.replace(/^Avec /, '')
+  return `${removing ? 'Supprimer la' : 'Vider toute la'} liste, aussi pour ${who} ?`
+})
+
+async function confirm() {
+  const action = confirming.value === 'remove' ? shopping.removeRestricted : shopping.clear
+  confirming.value = null
+  await run(action)
 }
 
 /** Partage le lien du groupe : en l'ouvrant, on choisit qui on est puis l'onglet Courses. */
@@ -162,6 +201,9 @@ async function share() {
     </header>
     <p v-if="shareNote" class="muted shop__small" role="status">{{ shareNote }}</p>
 
+    <ShoppingListPicker />
+    <p v-if="shopping.notice" class="shop__small" role="status">{{ shopping.notice }}</p>
+
     <div class="card shop__live" role="status">
       <template v-if="companionsText">
         <span class="shop__avatars">
@@ -179,7 +221,7 @@ async function share() {
         </span>
       </template>
       <span v-else-if="shopping.live" class="muted">
-        Les coches se mettent à jour en direct sur tous les téléphones du groupe.
+        {{ liveText }}
       </span>
       <span v-else-if="!loading" class="muted">Hors ligne : reconnexion en cours…</span>
     </div>
@@ -273,19 +315,34 @@ async function share() {
         <p v-if="addError" id="shop-add-error" class="error" role="alert">{{ addError }}</p>
       </form>
 
-      <div v-if="items.length || shopping.list.recipes.length" class="shop__clear">
-        <div v-if="confirmClear" class="shop__confirm">
-          <p class="shop__small">Vider toute la liste pour tout le groupe&nbsp;?</p>
+      <div v-if="items.length || shopping.list.recipes.length || isRestricted" class="shop__clear">
+        <div v-if="confirming" class="shop__confirm">
+          <p class="shop__small">{{ confirmText }}</p>
           <div class="shop__confirm-row">
-            <button type="button" class="shop__outline" @click="confirmClear = false">
-              Annuler
+            <button type="button" class="shop__outline" @click="confirming = null">Annuler</button>
+            <button type="button" class="btn shop__danger" @click="confirm">
+              {{ confirming === 'remove' ? 'Supprimer' : 'Vider' }}
             </button>
-            <button type="button" class="btn shop__danger" @click="clearList">Vider</button>
           </div>
         </div>
-        <button v-else type="button" class="shop__outline" @click="confirmClear = true">
-          Vider la liste
-        </button>
+        <div v-else class="shop__confirm-row">
+          <button
+            v-if="items.length || shopping.list.recipes.length"
+            type="button"
+            class="shop__outline"
+            @click="confirming = 'clear'"
+          >
+            Vider la liste
+          </button>
+          <button
+            v-if="isRestricted"
+            type="button"
+            class="shop__outline"
+            @click="confirming = 'remove'"
+          >
+            Supprimer la liste
+          </button>
+        </div>
       </div>
     </template>
   </section>

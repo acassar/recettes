@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import type { ShoppingListDto } from '@recettes/shared'
+import type { RestrictedListDto, ShoppingListDto } from '@recettes/shared'
 import { routes } from '@/router'
 import { STORAGE_KEY, useSessionStore } from '@/stores/session'
 import AddToShoppingButton from '@/components/AddToShoppingButton.vue'
 import ShoppingView from '@/views/ShoppingView.vue'
-import { group, mockFetch } from './helpers'
+import { group, mockFetch as mockServer } from './helpers'
 
 /** Faux Socket.IO : on déclenche à la main les événements du serveur. */
 const socket = vi.hoisted(() => {
@@ -35,6 +35,7 @@ vi.mock('socket.io-client', () => ({
 const list: ShoppingListDto = {
   id: 'l1',
   name: 'Courses',
+  memberIds: null,
   recipes: [{ recipeId: 'r1', title: 'Gratin de poireaux', servings: 6 }],
   items: [
     {
@@ -64,6 +65,13 @@ const list: ShoppingListDto = {
   ],
 }
 
+/** Faux serveur sans liste restreinte, sauf si la route en donne. */
+let restricted: RestrictedListDto[] = []
+const mockFetch: typeof mockServer = (route) =>
+  mockServer((url, init) =>
+    url === '/api/shopping-lists' && !init.method ? { body: restricted } : route(url, init),
+  )
+
 async function mountWithSession(component: object, props: Record<string, unknown> = {}) {
   localStorage.setItem(
     STORAGE_KEY,
@@ -80,6 +88,7 @@ async function mountWithSession(component: object, props: Record<string, unknown
 describe('Courses', () => {
   beforeEach(() => {
     localStorage.clear()
+    restricted = []
     socket.handlers.clear()
     setActivePinia(createPinia())
   })
@@ -92,7 +101,7 @@ describe('Courses', () => {
     expect(options.path).toBe('/api/socket.io')
     const auth = vi.fn<(a: unknown) => void>()
     options.auth(auth)
-    expect(auth).toHaveBeenCalledWith({ token: 'secret', memberId: 'm1' })
+    expect(auth).toHaveBeenCalledWith({ token: 'secret', memberId: 'm1', listId: null })
     expect(wrapper.findAll('.shop__aisle-title').map((h) => h.text())).toEqual([
       'Légumes',
       'Crèmerie & œufs',
@@ -216,9 +225,208 @@ describe('Courses', () => {
   })
 })
 
+describe('Avec qui faire les courses', () => {
+  const small: ShoppingListDto = { ...list, id: 'l2', memberIds: ['m1', 'm2'], recipes: [] }
+  const chips = (wrapper: Awaited<ReturnType<typeof mountWithSession>>) =>
+    wrapper.findAll('.who__list')
+
+  /** Serveur avec la liste du groupe et une liste avec Bruno. */
+  function serve(state = { gone: false }) {
+    return mockFetch((url, init) => {
+      if (url === '/api/shopping-lists' && init.method === 'POST') return { body: small }
+      if (url === '/api/shopping-lists/l2') return { status: 204 }
+      if (url.endsWith('?list=l2')) {
+        return state.gone ? { status: 404, body: { message: 'Partie' } } : { body: small }
+      }
+      return { body: url.startsWith('/api/shopping-list') ? list : group }
+    })
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    restricted = [{ id: 'l2', memberIds: ['m1', 'm2'], remaining: 3 }]
+    socket.handlers.clear()
+    setActivePinia(createPinia())
+  })
+
+  it('passe à une liste restreinte, la retient et y envoie les coches', async () => {
+    const fetch = serve()
+    const wrapper = await mountWithSession(ShoppingView)
+    expect(chips(wrapper).map((c) => c.text())).toEqual([
+      'Tout le groupe',
+      'Avec Bruno 3',
+      'Choisir',
+    ])
+
+    await chips(wrapper)[1]!.trigger('click')
+    await flushPromises()
+    expect(chips(wrapper)[1]!.attributes('aria-pressed')).toBe('true')
+    expect(JSON.parse(localStorage.getItem('recettes.shopping.selected')!)).toEqual({ m1: 'l2' })
+    const auth = vi.fn<(a: unknown) => void>()
+    ;(socket.options as { auth: (cb: typeof auth) => void }).auth(auth)
+    expect(auth).toHaveBeenCalledWith({ token: 'secret', memberId: 'm1', listId: 'l2' })
+
+    await wrapper.findAll('.shop__toggle')[1]!.trigger('click')
+    expect(fetch.mock.calls.at(-1)![0]).toBe('/api/shopping-list/items/i2?list=l2')
+  })
+
+  it('ignore une liste reçue après avoir changé de liste', async () => {
+    serve()
+    const wrapper = await mountWithSession(ShoppingView)
+    await chips(wrapper)[1]!.trigger('click')
+    await flushPromises()
+    socket.fire('list', { ...list, items: [] })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Poireau')
+  })
+
+  it('ouvre une liste avec les personnes choisies', async () => {
+    restricted = []
+    const fetch = serve()
+    const wrapper = await mountWithSession(ShoppingView)
+    await chips(wrapper).at(-1)!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.who__form .btn').text()).toBe('Ouvrir une liste juste pour moi')
+    await wrapper.find('.who__form').trigger('submit')
+    await flushPromises()
+    const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(post[0]).toBe('/api/shopping-lists')
+    expect(post[1]?.body).toBe('{"memberIds":[]}')
+    expect(wrapper.find('.who__form').exists()).toBe(false)
+  })
+
+  it('garde la liste du groupe quand tout le monde est choisi', async () => {
+    const fetch = serve()
+    const wrapper = await mountWithSession(ShoppingView)
+    await chips(wrapper).at(-1)!.trigger('click')
+    await flushPromises()
+    await wrapper.find('.who__check').setValue(true)
+    expect(wrapper.find('.who__form .btn').text()).toBe('Prendre la liste du groupe')
+    await wrapper.find('.who__form').trigger('submit')
+    await flushPromises()
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+  })
+
+  it('revient à la liste du groupe quand la liste a été supprimée', async () => {
+    localStorage.setItem('recettes.shopping.selected', '{"m1":"l2"}')
+    serve({ gone: true })
+    const wrapper = await mountWithSession(ShoppingView)
+    expect(chips(wrapper)[0]!.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.text()).toContain('Poireau')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('suit une suppression faite sur un autre téléphone', async () => {
+    localStorage.setItem('recettes.shopping.selected', '{"m1":"l2"}')
+    serve()
+    const wrapper = await mountWithSession(ShoppingView)
+    expect(chips(wrapper)[1]!.attributes('aria-pressed')).toBe('true')
+    await wrapper.find('#shop-add').setValue('Cadeau')
+    restricted = []
+    socket.fire('closed')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Cette liste a été supprimée')
+    expect((wrapper.find('#shop-add').element as HTMLInputElement).value).toBe('')
+    expect(chips(wrapper)[0]!.attributes('aria-pressed')).toBe('true')
+  })
+
+  it('supprime la liste après confirmation', async () => {
+    localStorage.setItem('recettes.shopping.selected', '{"m1":"l2"}')
+    const fetch = serve()
+    const wrapper = await mountWithSession(ShoppingView)
+    const button = (text: string) => wrapper.findAll('button').find((b) => b.text() === text)!
+    await button('Supprimer la liste').trigger('click')
+    expect(wrapper.text()).toContain('Supprimer la liste, aussi pour Bruno ?')
+    await button('Supprimer').trigger('click')
+    await flushPromises()
+    expect(
+      fetch.mock.calls.some(
+        ([url, i]) => url === '/api/shopping-lists/l2' && i?.method === 'DELETE',
+      ),
+    ).toBe(true)
+    expect(chips(wrapper)[0]!.attributes('aria-pressed')).toBe('true')
+  })
+
+  it('garde la liste à l’écran quand le changement échoue', async () => {
+    let offline = false
+    mockFetch((url) => {
+      if (offline) return { status: 503, body: { message: 'Hors ligne' } }
+      if (url.endsWith('?list=l2')) return { body: small }
+      return { body: url.startsWith('/api/shopping-list') ? list : group }
+    })
+    const wrapper = await mountWithSession(ShoppingView)
+    offline = true
+    await chips(wrapper)[1]!.trigger('click')
+    await flushPromises()
+    expect(chips(wrapper)[0]!.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.text()).toContain('Gratin de poireaux · 6 p.')
+    expect(wrapper.find('[role="alert"]').text()).toBe('Hors ligne')
+    offline = false
+    await chips(wrapper)[1]!.trigger('click')
+    await flushPromises()
+    expect(chips(wrapper)[1]!.attributes('aria-pressed')).toBe('true')
+  })
+
+  it('compte les personnes arrivées depuis l’ouverture de l’app', async () => {
+    const chloe = { ...group.members[1]!, id: 'm3', name: 'Chloé' }
+    let joined = false
+    mockFetch((url) => ({
+      body: url.startsWith('/api/shopping-list')
+        ? list
+        : joined
+          ? { ...group, members: [...group.members, chloe] }
+          : group,
+    }))
+    const wrapper = await mountWithSession(ShoppingView)
+    joined = true
+    await chips(wrapper).at(-1)!.trigger('click')
+    await flushPromises()
+    await wrapper.find('.who__check').setValue(true)
+    expect(wrapper.find('.who__form').text()).toContain('Chloé')
+    expect(wrapper.find('.who__form .btn').text()).toBe('Ouvrir cette liste')
+  })
+
+  it('sort d’une liste supprimée depuis la fiche recette', async () => {
+    localStorage.setItem('recettes.shopping.selected', '{"m1":"l2"}')
+    const state = { gone: false }
+    const fetch = serve(state)
+    const wrapper = await mountWithSession(AddToShoppingButton, { recipeId: 'r9' })
+    expect(wrapper.find('select').element.value).toBe('l2')
+    state.gone = true
+    restricted = []
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Cette liste a été supprimée')
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+    expect(fetch.mock.calls.at(-1)![0]).toBe('/api/shopping-list/recipes')
+  })
+
+  it('dit où vont les ingrédients même si mes listes ne se chargent pas', async () => {
+    localStorage.setItem('recettes.shopping.selected', '{"m1":"l2"}')
+    mockServer((url) => {
+      if (url === '/api/shopping-lists') return { status: 500, body: { message: 'Panne' } }
+      return { body: url.startsWith('/api/shopping-list') ? small : group }
+    })
+    const wrapper = await mountWithSession(AddToShoppingButton, { recipeId: 'r9' })
+    expect(wrapper.find('select').element.selectedOptions[0]!.text).toBe('Avec Bruno')
+  })
+
+  it('ajoute une recette à la liste choisie sur la fiche', async () => {
+    const fetch = serve()
+    const wrapper = await mountWithSession(AddToShoppingButton, { recipeId: 'r9', servings: 2 })
+    await wrapper.find('select').setValue('l2')
+    await flushPromises()
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+    expect(fetch.mock.calls.at(-1)![0]).toBe('/api/shopping-list/recipes?list=l2')
+  })
+})
+
 describe('Ajouter aux courses', () => {
   beforeEach(() => {
     localStorage.clear()
+    restricted = []
     setActivePinia(createPinia())
   })
 

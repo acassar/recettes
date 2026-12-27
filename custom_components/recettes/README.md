@@ -35,6 +35,9 @@ Ensuite : _Paramètres_ → _Appareils et services_ → _Ajouter une intégratio
    « Envoyer le lien ». Home Assistant doit pouvoir joindre cette adresse.
 2. Choisis **qui coche** depuis Home Assistant (ou personne en particulier).
 
+Seule la liste de **tout le groupe** est synchronisée : les listes ouvertes avec
+quelques personnes seulement restent dans l'app.
+
 Un groupe = une liste. Ajoute l'intégration une fois par groupe si besoin.
 
 Si le lien du groupe est changé dans l'app, l'ancien cesse de marcher :

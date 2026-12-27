@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common'
+import { Logger, NotFoundException } from '@nestjs/common'
 import {
   type OnGatewayConnection,
   type OnGatewayDisconnect,
@@ -18,17 +18,24 @@ import { ShoppingService } from './shopping.service.js'
 interface SocketData {
   groupId: string
   memberId: string | null
+  /** Salle de la liste suivie. */
+  listRoom: string
 }
 
 type ShoppingSocket = Socket<Record<string, never>, ShoppingServerEvents, never, SocketData>
 
-const room = (groupId: string) => `group:${groupId}`
+/** Toutes les connexions du groupe, quelle que soit la liste suivie. */
+const groupRoom = (groupId: string) => `group:${groupId}`
+/** Personnes qui suivent une même liste : celle du groupe ou une liste restreinte. */
+const groupListRoom = (groupId: string) => `group-list:${groupId}`
+const restrictedRoom = (listId: string) => `list:${listId}`
 
 /**
  * Temps réel de la liste de courses. Le canal ne fait que diffuser : toutes les
  * modifications passent par les routes HTTP, protégées par `GroupTokenGuard`.
  * À la connexion, on vérifie le même jeton de groupe (dans `auth`) que le
- * garde, puis on rejoint la salle du groupe.
+ * garde, puis on rejoint la salle de la liste demandée (`auth.listId`, sinon celle
+ * du groupe).
  */
 @WebSocketGateway({ path: SHOPPING_SOCKET_PATH, serveClient: false })
 export class ShoppingGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -56,36 +63,51 @@ export class ShoppingGateway implements OnGatewayConnection, OnGatewayDisconnect
       typeof auth.memberId === 'string' && this.groups.findMember(group.id, auth.memberId)
         ? auth.memberId
         : null
-    client.data = { groupId: group.id, memberId }
-    await client.join(room(group.id))
+    const listId = typeof auth.listId === 'string' ? auth.listId : undefined
+    let list: ShoppingListDto
     try {
-      client.emit('list', this.shopping.getList(group.id))
+      list = this.shopping.getList({ groupId: group.id, memberId: memberId ?? undefined, listId })
     } catch (error) {
-      this.logger.error(error)
+      if (error instanceof NotFoundException) client.emit('closed')
+      else this.logger.error(error)
+      client.disconnect(true)
+      return
     }
-    await this.emitPresence(group.id)
+    const listRoom = listId === undefined ? groupListRoom(group.id) : restrictedRoom(listId)
+    client.data = { groupId: group.id, memberId, listRoom }
+    // Avant toute attente : une écriture entre la lecture et l'entrée en salle serait perdue.
+    const joined = client.join([groupRoom(group.id), listRoom])
+    client.emit('list', list)
+    await joined
+    await this.emitPresence(listRoom)
   }
 
   async handleDisconnect(client: ShoppingSocket): Promise<void> {
-    const groupId = client.data?.groupId
-    if (groupId) await this.emitPresence(groupId)
+    const listRoom = client.data?.listRoom
+    if (listRoom) await this.emitPresence(listRoom)
   }
 
-  /** Envoie la liste à jour à toutes les personnes du groupe qui l'ont ouverte. */
+  /** Envoie la liste à jour aux personnes qui l'ont ouverte. */
   broadcastList(groupId: string, list: ShoppingListDto): void {
-    this.server.to(room(groupId)).emit('list', list)
+    const target = list.memberIds === null ? groupListRoom(groupId) : restrictedRoom(list.id)
+    this.server.to(target).emit('list', list)
+  }
+
+  /** Prévient que la liste restreinte vient d'être supprimée. */
+  closeList(listId: string): void {
+    this.server.to(restrictedRoom(listId)).emit('closed')
   }
 
   /** Coupe les connexions du groupe (lien régénéré). */
   disconnectGroup(groupId: string): void {
-    this.server.in(room(groupId)).disconnectSockets(true)
+    this.server.in(groupRoom(groupId)).disconnectSockets(true)
   }
 
-  private async emitPresence(groupId: string): Promise<void> {
-    const sockets = await this.server.in(room(groupId)).fetchSockets()
+  private async emitPresence(listRoom: string): Promise<void> {
+    const sockets = await this.server.in(listRoom).fetchSockets()
     const memberIds = [
       ...new Set(sockets.map((s) => s.data.memberId).filter((id): id is string => id !== null)),
     ]
-    this.server.to(room(groupId)).emit('presence', memberIds)
+    this.server.to(listRoom).emit('presence', memberIds)
   }
 }

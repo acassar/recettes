@@ -1,9 +1,10 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common'
-import { and, asc, desc, eq, exists, inArray, isNull, max, or, sql } from 'drizzle-orm'
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common'
+import { and, asc, count, desc, eq, exists, inArray, isNull, max, or, sql } from 'drizzle-orm'
 import {
   INGREDIENT_CATEGORIES,
   scaleQuantity,
   type AddRecipeToListInput,
+  type RestrictedListDto,
   type ShoppingItemDto,
   type ShoppingListDto,
 } from '@recettes/shared'
@@ -12,11 +13,13 @@ import type { Db } from '../db/database.js'
 import { titleInGroup } from '../db/recipe-title.js'
 import {
   ingredients,
+  members,
   recipeGroups,
   recipeIngredients,
   recipes,
   shoppingListItemRecipes,
   shoppingListItems,
+  shoppingListMembers,
   shoppingListRecipes,
   shoppingLists,
 } from '../db/schema.js'
@@ -25,6 +28,14 @@ type ListRow = typeof shoppingLists.$inferSelect
 type ItemRow = typeof shoppingListItems.$inferSelect
 /** La base ou une transaction en cours : mêmes requêtes. */
 type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>
+
+/** Liste visée par une requête, et personne qui la fait. */
+export interface ListTarget {
+  groupId: string
+  memberId?: string | undefined
+  /** Liste restreinte ; sans elle, la liste de tout le groupe. */
+  listId?: string | undefined
+}
 
 const DEFAULT_LIST_NAME = 'Courses'
 
@@ -41,19 +52,26 @@ function normalizeUnit(unit: string | null): string | null {
 }
 
 /**
- * Liste de courses en cours de chaque groupe. Chaque méthode qui modifie la
- * liste renvoie la liste complète, que le contrôleur diffuse au groupe.
+ * Listes de courses en cours : celle de chaque groupe, et celles restreintes à
+ * quelques personnes. Chaque méthode qui modifie une liste renvoie la liste
+ * complète, que le contrôleur diffuse aux personnes concernées.
  */
 @Injectable()
 export class ShoppingService {
   constructor(@Inject(DB) private readonly db: Db) {}
 
-  /** Liste en cours du groupe, créée au premier besoin. */
+  /** Liste en cours de tout le groupe, créée au premier besoin. */
   currentList(groupId: string, tx: Tx = this.db): ListRow {
     const existing = tx
       .select()
       .from(shoppingLists)
-      .where(and(eq(shoppingLists.groupId, groupId), isNull(shoppingLists.archivedAt)))
+      .where(
+        and(
+          eq(shoppingLists.groupId, groupId),
+          eq(shoppingLists.restricted, false),
+          isNull(shoppingLists.archivedAt),
+        ),
+      )
       .orderBy(desc(shoppingLists.createdAt))
       .get()
     return (
@@ -62,8 +80,89 @@ export class ShoppingService {
     )
   }
 
-  getList(groupId: string): ShoppingListDto {
-    return this.toDto(this.currentList(groupId))
+  getList(target: ListTarget): ShoppingListDto {
+    return this.toDto(this.targetList(target))
+  }
+
+  /** Listes restreintes en cours dont la personne fait partie. */
+  restrictedLists(groupId: string, memberId: string | undefined): RestrictedListDto[] {
+    if (!memberId) return []
+    return this.db
+      .select({ id: shoppingLists.id })
+      .from(shoppingLists)
+      .innerJoin(shoppingListMembers, eq(shoppingListMembers.listId, shoppingLists.id))
+      .where(
+        and(
+          eq(shoppingLists.groupId, groupId),
+          eq(shoppingLists.restricted, true),
+          isNull(shoppingLists.archivedAt),
+          eq(shoppingListMembers.memberId, memberId),
+        ),
+      )
+      .orderBy(asc(shoppingLists.createdAt))
+      .all()
+      .map(({ id }) => ({
+        id,
+        memberIds: this.listMemberIds(id),
+        remaining:
+          this.db
+            .select({ value: count() })
+            .from(shoppingListItems)
+            .where(and(eq(shoppingListItems.listId, id), eq(shoppingListItems.checked, false)))
+            .get()?.value ?? 0,
+      }))
+  }
+
+  /**
+   * Ouvre une liste pour quelques personnes. Celle qui la crée en fait toujours
+   * partie. Les mêmes personnes retrouvent leur liste en cours : pas de doublon.
+   */
+  createRestricted(
+    groupId: string,
+    creatorId: string | undefined,
+    memberIds: string[],
+  ): ShoppingListDto {
+    if (!creatorId) throw new BadRequestException('Dis d’abord qui tu es.')
+    const wanted = [...new Set([creatorId, ...memberIds])]
+    const known = this.db
+      .select({ id: members.id })
+      .from(members)
+      .where(and(eq(members.groupId, groupId), inArray(members.id, wanted)))
+      .all()
+    if (known.length !== wanted.length) {
+      throw new BadRequestException('Une de ces personnes ne fait pas partie du groupe.')
+    }
+    const same = this.restrictedLists(groupId, creatorId).find(
+      (l) => l.memberIds.length === wanted.length && l.memberIds.every((m) => wanted.includes(m)),
+    )
+    if (same) return this.getList({ groupId, memberId: creatorId, listId: same.id })
+    const list = this.db.transaction((tx) => {
+      const list = tx
+        .insert(shoppingLists)
+        .values({
+          groupId,
+          name: DEFAULT_LIST_NAME,
+          restricted: true,
+          createdByMemberId: creatorId,
+        })
+        .returning()
+        .get()
+      tx.insert(shoppingListMembers)
+        .values(wanted.map((memberId) => ({ listId: list.id, memberId })))
+        .run()
+      return list
+    })
+    return this.toDto(list)
+  }
+
+  /** Supprime une liste restreinte (archivée, donc récupérable en base). */
+  closeRestricted(groupId: string, memberId: string | undefined, listId: string): void {
+    const list = this.targetList({ groupId, memberId, listId })
+    this.db
+      .update(shoppingLists)
+      .set({ archivedAt: new Date() })
+      .where(eq(shoppingLists.id, list.id))
+      .run()
   }
 
   /**
@@ -71,10 +170,10 @@ export class ShoppingService {
    * Les ingrédients facultatifs ne sont pas ajoutés. Une ligne déjà cochée qui
    * reçoit une nouvelle recette redevient à acheter : il en faut davantage.
    */
-  addRecipe(groupId: string, input: AddRecipeToListInput): ShoppingListDto {
+  addRecipe(target: ListTarget, input: AddRecipeToListInput): ShoppingListDto {
     const list = this.db.transaction((tx) => {
-      const recipe = this.findVisibleRecipe(tx, groupId, input.recipeId)
-      const list = this.currentList(groupId, tx)
+      const recipe = this.findVisibleRecipe(tx, target.groupId, input.recipeId)
+      const list = this.targetList(target, tx)
       const servings = input.servings ?? recipe.servings
       const already = tx
         .select()
@@ -161,9 +260,9 @@ export class ShoppingService {
   }
 
   /** Retire une recette et les quantités qu'elle avait apportées. */
-  removeRecipe(groupId: string, recipeId: string): ShoppingListDto {
+  removeRecipe(target: ListTarget, recipeId: string): ShoppingListDto {
     const list = this.db.transaction((tx) => {
-      const list = this.currentList(groupId, tx)
+      const list = this.targetList(target, tx)
       const removed = tx
         .delete(shoppingListRecipes)
         .where(
@@ -184,9 +283,9 @@ export class ShoppingService {
    * catalogue, il en prend le rayon. Un article libre déjà présent n'est pas
    * dupliqué : il redevient simplement à acheter.
    */
-  addItem(groupId: string, label: string): ShoppingListDto {
+  addItem(target: ListTarget, label: string): ShoppingListDto {
     const list = this.db.transaction((tx) => {
-      const list = this.currentList(groupId, tx)
+      const list = this.targetList(target, tx)
       const existing = tx
         .select()
         .from(shoppingListItems)
@@ -221,37 +320,45 @@ export class ShoppingService {
     return this.toDto(list)
   }
 
-  setChecked(
-    groupId: string,
-    itemId: string,
-    checked: boolean,
-    memberId: string | undefined,
-  ): ShoppingListDto {
-    const list = this.currentList(groupId)
+  /** Coche ou décoche, au nom de la personne qui fait la requête. */
+  setChecked(target: ListTarget, itemId: string, checked: boolean): ShoppingListDto {
+    const list = this.targetList(target)
     this.findItem(list, itemId)
-    this.setCheckedRow(this.db, itemId, checked, memberId ?? null)
+    this.setCheckedRow(this.db, itemId, checked, target.memberId ?? null)
     return this.toDto(list)
   }
 
   /** « Je l'ai déjà » : la ligne disparaît de la liste. */
-  removeItem(groupId: string, itemId: string): ShoppingListDto {
-    const list = this.currentList(groupId)
+  removeItem(target: ListTarget, itemId: string): ShoppingListDto {
+    const list = this.targetList(target)
     this.findItem(list, itemId)
     this.db.delete(shoppingListItems).where(eq(shoppingListItems.id, itemId)).run()
     return this.toDto(list)
   }
 
-  /** Vider la liste : l'ancienne est archivée (récupérable en base), une nouvelle commence. */
-  clear(groupId: string, memberId: string | undefined): ShoppingListDto {
+  /**
+   * Vider la liste : l'ancienne est archivée (récupérable en base), une nouvelle
+   * commence. Une liste restreinte garde son identifiant, que les téléphones
+   * retiennent : c'est son contenu qui part dans une liste archivée.
+   */
+  clear(target: ListTarget): ShoppingListDto {
     const list = this.db.transaction((tx) => {
-      const current = this.currentList(groupId, tx)
+      const current = this.targetList(target, tx)
+      if (current.restricted) {
+        this.archiveContent(tx, current)
+        return current
+      }
       tx.update(shoppingLists)
         .set({ archivedAt: new Date() })
         .where(eq(shoppingLists.id, current.id))
         .run()
       return tx
         .insert(shoppingLists)
-        .values({ groupId, name: DEFAULT_LIST_NAME, createdByMemberId: memberId ?? null })
+        .values({
+          groupId: target.groupId,
+          name: DEFAULT_LIST_NAME,
+          createdByMemberId: target.memberId ?? null,
+        })
         .returning()
         .get()
     })
@@ -261,18 +368,18 @@ export class ShoppingService {
   /**
    * Reporte une fiche du catalogue modifiée (rayon, nom) sur les listes en
    * cours de tous les groupes. Une ligne dont le libellé a été écrit autrement
-   * garde son libellé. Renvoie les groupes concernés, à prévenir en temps réel.
+   * garde son libellé. Renvoie les listes concernées, à diffuser en temps réel.
    */
   syncIngredient(
     tx: Tx,
     before: { name: string },
     after: { id: string; name: string; category: ItemRow['category'] },
-  ): string[] {
+  ): ListRow[] {
     const items = tx
       .select({
         id: shoppingListItems.id,
         label: shoppingListItems.label,
-        groupId: shoppingLists.groupId,
+        list: shoppingLists,
       })
       .from(shoppingListItems)
       .innerJoin(shoppingLists, eq(shoppingLists.id, shoppingListItems.listId))
@@ -287,7 +394,7 @@ export class ShoppingService {
         .where(eq(shoppingListItems.id, item.id))
         .run()
     }
-    return [...new Set(items.map((i) => i.groupId))]
+    return [...new Map(items.map((i) => [i.list.id, i.list])).values()]
   }
 
   toDto(list: ListRow): ShoppingListDto {
@@ -341,6 +448,7 @@ export class ShoppingService {
     return {
       id: list.id,
       name: list.name,
+      memberIds: list.restricted ? this.listMemberIds(list.id) : null,
       recipes: listRecipes,
       items: sorted.map((i): ShoppingItemDto => ({
         id: i.id,
@@ -354,6 +462,62 @@ export class ShoppingService {
         checkedAt: i.checkedAt?.toISOString() ?? null,
         recipeTitles: titlesByItem.get(i.id) ?? [],
       })),
+    }
+  }
+
+  /**
+   * Liste visée : celle du groupe, ou une liste restreinte en cours dont la
+   * personne fait partie. Sinon 404, sans dire si la liste existe.
+   */
+  private targetList({ groupId, memberId, listId }: ListTarget, tx: Tx = this.db): ListRow {
+    if (listId === undefined) return this.currentList(groupId, tx)
+    const found = memberId
+      ? tx
+          .select({ list: shoppingLists })
+          .from(shoppingLists)
+          .innerJoin(shoppingListMembers, eq(shoppingListMembers.listId, shoppingLists.id))
+          .where(
+            and(
+              eq(shoppingLists.id, listId),
+              eq(shoppingLists.groupId, groupId),
+              eq(shoppingLists.restricted, true),
+              isNull(shoppingLists.archivedAt),
+              eq(shoppingListMembers.memberId, memberId),
+            ),
+          )
+          .get()
+      : undefined
+    if (!found) throw new NotFoundException('Cette liste de courses n’existe plus.')
+    return found.list
+  }
+
+  /** Personnes d'une liste restreinte, dans leur ordre d'arrivée dans le groupe. */
+  private listMemberIds(listId: string): string[] {
+    return this.db
+      .select({ id: members.id })
+      .from(shoppingListMembers)
+      .innerJoin(members, eq(members.id, shoppingListMembers.memberId))
+      .where(eq(shoppingListMembers.listId, listId))
+      .orderBy(asc(members.createdAt))
+      .all()
+      .map((m) => m.id)
+  }
+
+  /** Déplace le contenu d'une liste restreinte dans une liste archivée. */
+  private archiveContent(tx: Tx, list: ListRow): void {
+    const archive = tx
+      .insert(shoppingLists)
+      .values({
+        groupId: list.groupId,
+        name: list.name,
+        restricted: true,
+        createdByMemberId: list.createdByMemberId,
+        archivedAt: new Date(),
+      })
+      .returning()
+      .get()
+    for (const table of [shoppingListItems, shoppingListRecipes]) {
+      tx.update(table).set({ listId: archive.id }).where(eq(table.listId, list.id)).run()
     }
   }
 

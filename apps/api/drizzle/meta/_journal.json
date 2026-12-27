@@ -50,6 +50,13 @@
       "when": 1798394318606,
       "tag": "0006_private_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798394896707,
+      "tag": "0007_restricted_shopping_lists",
+      "breakpoints": true
     }
   ]
 }

@@ -2,13 +2,19 @@ import { z } from 'zod'
 import type { IngredientCategory } from './ingredients.js'
 
 /**
- * Liste de courses d'un groupe.
+ * Listes de courses d'un groupe.
  *
- * Chaque groupe a une liste en cours. On y ajoute des recettes (avec le nombre
+ * Chaque groupe a une liste en cours, commune à tout le groupe. À côté, on peut
+ * ouvrir des listes restreintes à quelques personnes (celles qui habitent
+ * ensemble, par exemple) : seules ces personnes les voient. Toutes marchent
+ * pareil ; les routes visent la liste du groupe, ou une liste restreinte avec
+ * `?${SHOPPING_LIST_PARAM}=<id>`.
+ *
+ * On y ajoute des recettes (avec le nombre
  * de parts voulu, les quantités sont mises à l'échelle) et des articles libres.
  * Les ingrédients identiques (même ingrédient, même unité) venant de plusieurs
  * recettes sont regroupés sur une seule ligne. Les coches sont diffusées en
- * temps réel à tout le groupe (Socket.IO, voir `SHOPPING_SOCKET_PATH`).
+ * temps réel aux personnes de la liste (Socket.IO, voir `SHOPPING_SOCKET_PATH`).
  */
 
 export interface ShoppingListRecipeDto {
@@ -36,9 +42,22 @@ export interface ShoppingItemDto {
 export interface ShoppingListDto {
   id: string
   name: string
+  /** Personnes de la liste ; `null` pour la liste de tout le groupe. */
+  memberIds: string[] | null
   recipes: ShoppingListRecipeDto[]
   items: ShoppingItemDto[]
 }
+
+/** Liste restreinte à quelques personnes, pour choisir avec qui faire les courses. */
+export interface RestrictedListDto {
+  id: string
+  memberIds: string[]
+  /** Articles restant à acheter. */
+  remaining: number
+}
+
+/** Paramètre d'adresse qui vise une liste restreinte au lieu de celle du groupe. */
+export const SHOPPING_LIST_PARAM = 'list'
 
 /** Chemin Socket.IO, sous `/api` pour passer par le même proxy que l'API. */
 export const SHOPPING_SOCKET_PATH = '/api/socket.io'
@@ -49,12 +68,16 @@ export interface ShoppingServerEvents {
   list: (list: ShoppingListDto) => void
   /** Personnes qui ont la liste ouverte en ce moment. */
   presence: (memberIds: string[]) => void
+  /** La liste restreinte demandée n'existe plus, ou la personne n'en fait pas partie. */
+  closed: () => void
 }
 
 /** Identification envoyée à la connexion Socket.IO (`auth`). */
 export interface ShoppingSocketAuth {
   token: string
   memberId?: string | null
+  /** Liste restreinte à suivre ; sans elle, la liste du groupe. */
+  listId?: string | null
 }
 
 export const MAX_SERVINGS = 50
@@ -77,6 +100,12 @@ export type AddShoppingItemInput = z.infer<typeof addShoppingItemSchema>
 
 export const updateShoppingItemSchema = z.object({ checked: z.boolean() })
 export type UpdateShoppingItemInput = z.infer<typeof updateShoppingItemSchema>
+
+export const createRestrictedListSchema = z.object({
+  /** Personnes de la liste ; celle qui la crée en fait toujours partie. */
+  memberIds: z.array(z.string().min(1)).max(100),
+})
+export type CreateRestrictedListInput = z.infer<typeof createRestrictedListSchema>
 
 /** Quantité d'une recette ramenée au nombre de parts voulu (2 décimales). */
 export function scaleQuantity(
