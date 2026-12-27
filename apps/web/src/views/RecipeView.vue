@@ -56,6 +56,7 @@ function onSent(sent: SentRecipeDto) {
 const recipe = ref<RecipeDto | null>(null)
 const loadError = ref<string | null>(null)
 const servings = ref(4)
+const confirmingTrash = ref(false)
 
 async function load(id: string) {
   loadError.value = null
@@ -80,6 +81,7 @@ watch(
   () => props.id,
   (id) => {
     recipe.value = null
+    confirmingTrash.value = false
     void load(id)
   },
   { immediate: true },
@@ -267,16 +269,31 @@ async function toggleFavorite() {
 }
 
 /* Corbeille */
-const confirmingTrash = ref(false)
+const trashing = ref(false)
 const actionError = ref<string | null>(null)
 
-async function moveToTrash() {
+/** Autres groupes qui ont cette recette : on peut alors ne la supprimer que chez nous. */
+const otherGroupNames = computed(() => {
+  const all = recipe.value?.groups ?? []
+  if (all.length < 2) return ''
+  return all
+    .filter((g) => g.id !== session.group?.id)
+    .map((g) => session.displayNameOf(g))
+    .join(', ')
+})
+
+async function moveToTrash(scope: 'group' | 'everywhere') {
   actionError.value = null
+  trashing.value = true
   try {
-    await api(`/recipes/${props.id}`, { method: 'DELETE' })
+    const path = `/recipes/${encodeURIComponent(props.id)}`
+    if (scope === 'group') await api(`${path}/leave`, { method: 'POST' })
+    else await api(path, { method: 'DELETE' })
     await router.push({ name: 'trash' })
   } catch (error) {
     actionError.value = error instanceof Error ? error.message : 'Une erreur est survenue.'
+  } finally {
+    trashing.value = false
   }
 }
 
@@ -505,15 +522,55 @@ function back() {
           <AppIcon name="trash" :size="18" />
           Mettre à la corbeille
         </button>
-        <div v-else class="card recipe__confirm">
+        <div v-else-if="otherGroupNames" class="card recipe__confirm">
           <p>
-            La recette disparaît de tous ses groupes. Tu pourras la récupérer depuis la corbeille.
+            Cette recette est aussi dans : <strong>{{ otherGroupNames }}</strong>. Où veux-tu la
+            supprimer&nbsp;?
           </p>
+          <div class="recipe__confirm-choices">
+            <button
+              type="button"
+              class="btn btn--danger"
+              :disabled="trashing"
+              @click="moveToTrash('group')"
+            >
+              Dans ce groupe seulement
+            </button>
+            <p class="muted">
+              Les autres la gardent. Si tu la récupères depuis la corbeille, elle ne sera plus liée
+              à la leur.
+            </p>
+            <button
+              type="button"
+              class="btn btn--ghost recipe__confirm-all"
+              :disabled="trashing"
+              @click="moveToTrash('everywhere')"
+            >
+              Dans tous les groupes
+            </button>
+            <p class="muted">Elle passe à la corbeille pour tout le monde.</p>
+            <button
+              type="button"
+              class="btn btn--ghost"
+              :disabled="trashing"
+              @click="confirmingTrash = false"
+            >
+              Annuler
+            </button>
+          </div>
+        </div>
+        <div v-else class="card recipe__confirm">
+          <p>Tu pourras la récupérer depuis la corbeille.</p>
           <div class="recipe__confirm-actions">
             <button type="button" class="btn btn--ghost" @click="confirmingTrash = false">
               Annuler
             </button>
-            <button type="button" class="btn btn--danger" @click="moveToTrash">
+            <button
+              type="button"
+              class="btn btn--danger"
+              :disabled="trashing"
+              @click="moveToTrash('everywhere')"
+            >
               Mettre à la corbeille
             </button>
           </div>
@@ -946,6 +1003,21 @@ function back() {
 .recipe__confirm p {
   margin: 0;
   font-size: 15px;
+}
+
+.recipe__confirm-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recipe__confirm-choices p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.recipe__confirm-all {
+  color: var(--c-danger);
 }
 
 .recipe__confirm-actions {

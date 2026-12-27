@@ -96,7 +96,7 @@ defineExpose({ reload: load })
         <li v-for="g in links?.groups" :key="g.id">
           <strong>{{ session.displayNameOf(g) }}</strong>
           <span v-if="g.id === session.group?.id" class="muted"> · ce groupe</span>
-          <span v-if="g.isOwner" class="muted"> · créée ici</span>
+          <span v-if="g.isOwner" class="muted"> · propriétaire</span>
         </li>
       </ul>
 

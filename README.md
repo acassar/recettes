@@ -154,6 +154,12 @@ Règles importantes :
   garde la recette, l'autre côté passe sur une copie (même auteur, mêmes
   dates ; favoris et listes de courses suivent). Code :
   `apps/api/src/sharing/`.
+- **Supprimer une recette partagée.** Après « Mettre à la corbeille », on choisit :
+  « Dans tous les groupes » (`DELETE /api/recipes/:id`) ou « Dans ce groupe
+  seulement » (`POST /api/recipes/:id/leave`). Dans ce second cas, les autres
+  groupes gardent la même recette ; si le groupe courant la possédait
+  (`recipes.owner_group_id`), elle passe au plus ancien groupe à l'avoir reçue.
+  Le groupe courant en a une copie indépendante dans sa corbeille.
 - **Nom propre à un groupe.** Une recette liée peut porter un autre nom dans
   un groupe (`recipe_groups.title`, `PUT /api/recipes/:id/group-title`), vu par
   ce groupe seulement ; le reste de la recette est toujours commun. Les listes

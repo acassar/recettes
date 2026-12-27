@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { routes } from '@/router'
 import RecipeView from '@/views/RecipeView.vue'
-import { STORAGE_KEY } from '@/stores/session'
+import { STORAGE_KEY, useSessionStore } from '@/stores/session'
 import { useRecipesStore } from '@/stores/recipes'
 import { group, mockFetch, summary } from './helpers'
 import type { RecipeDto, RecipeSubstituteDto } from '@recettes/shared'
@@ -262,6 +262,44 @@ describe('Fiche recette', () => {
       expect.objectContaining({ method: 'DELETE' }),
     )
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('trash'))
+  })
+
+  describe('suppression d’une recette partagée', () => {
+    const shared = () =>
+      recipe({
+        groups: [
+          { id: group.id, name: group.name },
+          { id: 'g2', name: 'Club' },
+        ],
+      })
+    async function choose(label: string) {
+      const fetch = mockGroupFetch((url, init) =>
+        init.method === 'DELETE' || url.endsWith('/leave')
+          ? { status: 204 }
+          : { body: url === '/api/recipes/trash' ? [] : shared() },
+      )
+      await useSessionStore().restore()
+      const { wrapper, router } = await mountView()
+      expect(wrapper.text()).not.toContain('Dans ce groupe seulement')
+      await wrapper.get('.recipe__trash-btn').trigger('click')
+      expect(wrapper.get('.recipe__confirm strong').text()).toBe('Club')
+      await wrapper
+        .findAll('.recipe__confirm button')
+        .find((b) => b.text() === label)!
+        .trigger('click')
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('trash'))
+      return fetch.mock.calls
+        .filter(([, init]) => init?.method === 'DELETE' || init?.method === 'POST')
+        .map(([url, init]) => `${init?.method} ${url}`)
+    }
+
+    it('peut la laisser aux autres groupes', async () => {
+      expect(await choose('Dans ce groupe seulement')).toEqual(['POST /api/recipes/r1/leave'])
+    })
+
+    it('peut la supprimer partout', async () => {
+      expect(await choose('Dans tous les groupes')).toEqual(['DELETE /api/recipes/r1'])
+    })
   })
 
   it('propose de restaurer une recette de la corbeille', async () => {

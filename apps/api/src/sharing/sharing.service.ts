@@ -24,6 +24,7 @@ import {
   members,
   recipeGroups,
   recipeIngredients,
+  recipeNotes,
   recipeTags,
   recipes,
   shoppingListItemRecipes,
@@ -141,18 +142,56 @@ export class SharingService {
       const newOwnerId = movedGroupIds[0]!
       const copyId = this.copyRecipe(tx, recipe, newOwnerId, { keepHistory: true })
 
-      tx.update(recipeGroups)
-        .set({ recipeId: copyId })
-        .where(
-          and(eq(recipeGroups.recipeId, recipe.id), inArray(recipeGroups.groupId, movedGroupIds)),
-        )
-        .run()
-      this.moveFavorites(tx, recipe.id, copyId, movedGroupIds)
-      this.moveShoppingLists(tx, recipe.id, copyId, movedGroupIds)
-      this.settleTitle(tx, recipe.id, recipe.updatedAt)
-      this.settleTitle(tx, copyId, recipe.updatedAt)
+      this.moveGroups(tx, recipe, copyId, movedGroupIds)
       return { recipeId: currentIsOwner ? recipe.id : copyId }
     })
+  }
+
+  /**
+   * Supprimer dans le groupe courant seulement. Les autres groupes gardent la
+   * recette telle quelle (même id, mêmes notes, toujours liée entre eux) ; si
+   * le groupe courant la possédait, elle passe au premier groupe qui l'a reçue
+   * parmi ceux qui restent. Le groupe courant retrouve dans sa corbeille une
+   * copie indépendante, notes comprises : la restaurer ne recrée pas le lien.
+   */
+  leave(group: GroupRow, recipeId: string, memberId: string | undefined): void {
+    const recipe = this.getVisible(group, recipeId)
+    this.db.transaction((tx) => {
+      const [heir] = this.linkedGroups(tx, recipe.id).filter((g) => g.id !== group.id)
+      if (!heir) {
+        throw new BadRequestException("Cette recette n'est partagée avec aucun autre groupe.")
+      }
+      const copyId = this.copyRecipe(tx, recipe, group.id, { keepHistory: true })
+      const notes = tx.select().from(recipeNotes).where(eq(recipeNotes.recipeId, recipe.id)).all()
+      if (notes.length) {
+        tx.insert(recipeNotes)
+          .values(notes.map(({ id: _id, ...note }) => ({ ...note, recipeId: copyId })))
+          .run()
+      }
+      this.moveGroups(tx, recipe, copyId, [group.id])
+      tx.update(recipes)
+        .set({ deletedAt: new Date(), updatedByMemberId: memberId ?? null })
+        .where(eq(recipes.id, copyId))
+        .run()
+      if (recipe.ownerGroupId === group.id) {
+        tx.update(recipes)
+          .set({ ownerGroupId: heir.id, updatedAt: recipe.updatedAt })
+          .where(eq(recipes.id, recipe.id))
+          .run()
+      }
+    })
+  }
+
+  /** Fait passer des groupes sur la copie : liens, favoris, courses et noms propres. */
+  private moveGroups(tx: Tx, recipe: RecipeRow, copyId: string, groupIds: string[]): void {
+    tx.update(recipeGroups)
+      .set({ recipeId: copyId })
+      .where(and(eq(recipeGroups.recipeId, recipe.id), inArray(recipeGroups.groupId, groupIds)))
+      .run()
+    this.moveFavorites(tx, recipe.id, copyId, groupIds)
+    this.moveShoppingLists(tx, recipe.id, copyId, groupIds)
+    this.settleTitle(tx, recipe.id, recipe.updatedAt)
+    this.settleTitle(tx, copyId, recipe.updatedAt)
   }
 
   /** La recette avec le nom qu'elle porte dans ce groupe. */
