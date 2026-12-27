@@ -220,8 +220,9 @@ recette), plus groupes et courses. Couleurs et typo reprises dans
 44 px minimum.
 
 - **Accueil** : recettes de saison du mois (recette de la semaine, puces des
-  fruits et légumes du moment présents dans ces recettes, raccourcis « Envie
-  de… »).
+  fruits et légumes du moment présents dans ces recettes), puis « Toute
+  l’année » (recettes intemporelles, les plus récentes d'abord), lien vers
+  toutes les recettes et raccourcis « Envie de… ».
 - **Recherche** (`/recherche`) : texte libre, puces des filtres actifs, tri.
 - **Filtres** (`/recherche/filtres`) : plein écran, compteur « Voir N recettes »
   en direct, appliqués au clic. Les rubriques sont décrites dans

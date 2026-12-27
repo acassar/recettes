@@ -332,6 +332,18 @@ export function seasonalRecipes(recipes: readonly RecipeSummaryDto[], month: Mon
   return searchRecipes(recipes, { ...emptyFilters(), seasons: ['maintenant'] }, month)
 }
 
+/**
+ * Recettes intemporelles (aucun produit saisonnier : cookies, crêpes…), les
+ * plus récentes d'abord : l'accueil les montre à part, toute l'année.
+ */
+export function timelessRecipes(recipes: readonly RecipeSummaryDto[], month: Month) {
+  return searchRecipes(
+    recipes,
+    { ...emptyFilters(), seasons: ['intemporelle'], sort: 'recentes' },
+    month,
+  )
+}
+
 /** Semaine ISO 8601 : année ISO (celle du jeudi de la semaine) et numéro. */
 export function isoWeek(date: Date): { year: number; week: number } {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))

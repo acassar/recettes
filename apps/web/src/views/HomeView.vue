@@ -11,7 +11,9 @@ import {
   recipeOfTheWeek,
   searchRecipes,
   seasonalRecipes,
+  timelessRecipes,
   type IngredientDto,
+  type RecipeSummaryDto,
   type SearchFilters,
 } from '@recettes/shared'
 import { api } from '@/api/client'
@@ -53,11 +55,16 @@ const produceChips = computed(() => {
 
 const featured = computed(() => (selectedProduce.value ? null : recipeOfTheWeek(seasonal.value)))
 
-const filteredSeasonal = computed(() =>
-  selectedProduce.value
-    ? seasonal.value.filter((r) => r.ingredients.some((i) => i.id === selectedProduce.value))
-    : seasonal.value,
-)
+function withSelectedProduce(list: RecipeSummaryDto[]) {
+  return selectedProduce.value
+    ? list.filter((r) => r.ingredients.some((i) => i.id === selectedProduce.value))
+    : list
+}
+
+const filteredSeasonal = computed(() => withSelectedProduce(seasonal.value))
+
+/** Recettes sans produit saisonnier (cookies, crêpes…) : jamais « de saison », mais toujours faisables. */
+const timeless = computed(() => withSelectedProduce(timelessRecipes(recipes.summaries, month)))
 
 const others = computed(() =>
   filteredSeasonal.value.filter((r) => r.id !== featured.value?.id).slice(0, 5),
@@ -71,6 +78,14 @@ const seeAllLink = computed(() =>
   searchLink({
     seasons: ['maintenant'],
     withIngredients: selectedProduce.value ? [selectedProduce.value] : [],
+  }),
+)
+
+const seeTimelessLink = computed(() =>
+  searchLink({
+    seasons: ['intemporelle'],
+    withIngredients: selectedProduce.value ? [selectedProduce.value] : [],
+    sort: 'recentes',
   }),
 )
 
@@ -180,9 +195,7 @@ async function switchPerson() {
       <section v-if="recipes.summaries.length === 0" class="card home__empty">
         <AppIcon name="leaf" :size="28" />
         <h2>Ajoute ta première recette</h2>
-        <p class="muted">
-          Dès que le groupe aura des recettes, celles de saison s’afficheront ici.
-        </p>
+        <p class="muted">Dès que le groupe aura des recettes, elles s’afficheront ici.</p>
         <RouterLink to="/ajouter" class="btn">Ajouter une recette</RouterLink>
       </section>
 
@@ -192,7 +205,6 @@ async function switchPerson() {
         <p class="muted">
           Aucune recette du groupe n’a tous ses fruits et légumes de saison ce mois-ci.
         </p>
-        <RouterLink :to="searchLink({})" class="btn">Voir toutes les recettes</RouterLink>
       </section>
 
       <template v-else>
@@ -213,6 +225,24 @@ async function switchPerson() {
           <RecipeCard v-for="r in others" :key="r.id" :recipe="r" />
         </section>
       </template>
+
+      <section v-if="timeless.length" class="home__section home__timeless">
+        <div class="home__section-head">
+          <h2 class="home__h2">Toute l’année</h2>
+          <RouterLink :to="seeTimelessLink" class="home__more">
+            Tout voir ({{ timeless.length }})
+          </RouterLink>
+        </div>
+        <RecipeCard v-for="r in timeless.slice(0, 5)" :key="r.id" :recipe="r" />
+      </section>
+
+      <RouterLink
+        v-if="recipes.summaries.length"
+        :to="searchLink({})"
+        class="btn btn--ghost home__all"
+      >
+        Voir toutes les recettes ({{ recipes.summaries.length }})
+      </RouterLink>
 
       <section v-if="recipes.summaries.length" class="home__section">
         <h2 class="home__h2">Envie de…</h2>
