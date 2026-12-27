@@ -22,7 +22,8 @@ const mockGroupFetch = (route: Route) =>
   mockFetch((url, init) => {
     if (url === '/api/groups/secret') return { body: group }
     if (url === '/api/shopping-list')
-      return { body: { id: 'l1', name: 'Courses', recipes: [], items: [] } }
+      return { body: { id: 'l1', name: 'Courses', memberIds: null, recipes: [], items: [] } }
+    if (url === '/api/shopping-lists') return { body: [] }
     return route(url, init)
   })
 

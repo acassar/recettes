@@ -261,6 +261,8 @@ export const shoppingLists = sqliteTable(
       .notNull()
       .references(() => groups.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    /** Réservée aux personnes de `shopping_list_members`, sinon à tout le groupe. */
+    restricted: integer('restricted', { mode: 'boolean' }).notNull().default(false),
     createdByMemberId: text('created_by_member_id').references(() => members.id, {
       onDelete: 'set null',
     }),
@@ -269,6 +271,23 @@ export const shoppingLists = sqliteTable(
     archivedAt: integer('archived_at', { mode: 'timestamp_ms' }),
   },
   (t) => [index('shopping_lists_group_idx').on(t.groupId)],
+)
+
+/** Personnes d'une liste de courses restreinte. */
+export const shoppingListMembers = sqliteTable(
+  'shopping_list_members',
+  {
+    listId: text('list_id')
+      .notNull()
+      .references(() => shoppingLists.id, { onDelete: 'cascade' }),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => members.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.listId, t.memberId] }),
+    index('shopping_list_members_member_idx').on(t.memberId),
+  ],
 )
 
 export const shoppingListRecipes = sqliteTable(

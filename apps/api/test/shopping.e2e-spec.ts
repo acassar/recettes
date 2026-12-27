@@ -233,6 +233,83 @@ describe('Liste de courses (e2e)', () => {
     expect(item(more, 'Oignon')).toMatchObject({ checked: false, quantity: 2 })
   })
 
+  describe('liste restreinte à quelques personnes', () => {
+    let chloe: string
+    const lists = (memberId = alice) =>
+      request(app.getHttpServer())
+        .get('/api/shopping-lists')
+        .set('X-Group-Token', token)
+        .set('X-Member-Id', memberId)
+    const open = (memberIds: string[], memberId = alice) =>
+      request(app.getHttpServer())
+        .post('/api/shopping-lists')
+        .set('X-Group-Token', token)
+        .set('X-Member-Id', memberId)
+        .send({ memberIds })
+
+    beforeEach(() => {
+      const groups = new GroupsService(db)
+      chloe = groups.addMember(groups.getByToken(token), 'Chloé').id
+    })
+
+    it('reste séparée de la liste du groupe et visible de ses personnes seulement', async () => {
+      const created = (await open([bruno]).expect(200)).body as ShoppingListDto
+      expect(created.memberIds?.toSorted()).toEqual([alice, bruno].toSorted())
+      const at = `?list=${created.id}`
+      await call().post(`/recipes${at}`).send({ recipeId: gratinId }).expect(200)
+      await call(bruno).post(`/items${at}`).send({ label: 'Lessive' }).expect(200)
+
+      const group = (await call().get('').expect(200)).body as ShoppingListDto
+      expect(group).toMatchObject({ memberIds: null, recipes: [], items: [] })
+      expect((await lists(bruno).expect(200)).body).toMatchObject([
+        { id: created.id, remaining: 4 },
+      ])
+
+      expect((await lists(chloe).expect(200)).body).toEqual([])
+      await call(chloe).get(at).expect(404)
+      await call(chloe).post(`/items${at}`).send({ label: 'Pain' }).expect(404)
+      await call(chloe).post(`/clear${at}`).expect(404)
+      await call().get('?list=').expect(404)
+      await call().get(`${at}&list=x`).expect(404)
+      // Une ligne d'une liste ne se modifie pas depuis une autre.
+      const lessive = item((await call().get(at)).body, 'Lessive')
+      await call().delete(`/items/${lessive.id}`).expect(404)
+    })
+
+    it('retrouve la liste des mêmes personnes au lieu d’en ouvrir une autre', async () => {
+      const first = (await open([bruno]).expect(200)).body
+      expect((await open([alice], bruno).expect(200)).body.id).toBe(first.id)
+      expect((await open([]).expect(200)).body.id).not.toBe(first.id)
+      expect((await lists()).body).toHaveLength(2)
+    })
+
+    it('refuse une personne d’un autre groupe ou un créateur inconnu', async () => {
+      const groups = new GroupsService(db)
+      const stranger = groups.addMember(groups.createGroup('Club'), 'David').id
+      await open([stranger]).expect(400)
+      await open([bruno], stranger).expect(400)
+    })
+
+    it('se vide en gardant son identifiant, puis se supprime', async () => {
+      const { id } = (await open([bruno]).expect(200)).body
+      const at = `?list=${id}`
+      await call().post(`/recipes${at}`).send({ recipeId: gratinId }).expect(200)
+      const cleared = await call(bruno).post(`/clear${at}`).expect(200)
+      expect(cleared.body).toMatchObject({ id, recipes: [], items: [] })
+      expect(cleared.body.memberIds).toHaveLength(2)
+
+      const remove = (memberId: string) =>
+        request(app.getHttpServer())
+          .delete(`/api/shopping-lists/${id}`)
+          .set('X-Group-Token', token)
+          .set('X-Member-Id', memberId)
+      await remove(chloe).expect(404)
+      await remove(bruno).expect(204)
+      await call().get(at).expect(404)
+      expect((await lists()).body).toEqual([])
+    })
+  })
+
   describe('temps réel', () => {
     const sockets: Socket[] = []
 
@@ -295,6 +372,44 @@ describe('Liste de courses (e2e)', () => {
         .set('X-Group-Token', token)
         .expect(200)
       await closed
+      expect(socket.connected).toBe(false)
+    })
+
+    it('ne diffuse une liste restreinte qu’à ceux qui la suivent', async () => {
+      const { id } = (
+        await request(app.getHttpServer())
+          .post('/api/shopping-lists')
+          .set('X-Group-Token', token)
+          .set('X-Member-Id', alice)
+          .send({ memberIds: [bruno] })
+      ).body as ShoppingListDto
+      const onGroup = connect({ token, memberId: alice })
+      const onList = connect({ token, memberId: bruno, listId: id })
+      await Promise.all([next(onGroup, 'list'), next(onList, 'list')])
+      const seen: ShoppingListDto[] = []
+      onGroup.on('list', (l: ShoppingListDto) => seen.push(l))
+
+      const update = next<ShoppingListDto>(onList, 'list', (l) => l.items.length === 1)
+      await call().post(`/items?list=${id}`).send({ label: 'Pain' }).expect(200)
+      expect((await update).id).toBe(id)
+      // Une écriture du groupe arrive ensuite : rien d'autre n'est passé avant elle.
+      const groupUpdate = next<ShoppingListDto>(onGroup, 'list')
+      await call().post('/items').send({ label: 'Lait' }).expect(200)
+      expect((await groupUpdate).memberIds).toBeNull()
+      expect(seen).toHaveLength(1)
+
+      const closed = next(onList, 'closed')
+      await request(app.getHttpServer())
+        .delete(`/api/shopping-lists/${id}`)
+        .set('X-Group-Token', token)
+        .set('X-Member-Id', alice)
+        .expect(204)
+      await closed
+    })
+
+    it('ferme le canal d’une liste dont on ne fait pas partie', async () => {
+      const socket = connect({ token, memberId: bruno, listId: 'inconnue' })
+      await Promise.all([next(socket, 'closed'), next(socket, 'disconnect')])
       expect(socket.connected).toBe(false)
     })
 

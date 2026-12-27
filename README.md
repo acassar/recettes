@@ -46,7 +46,7 @@ apps/
     src/recipes/    création, édition, corbeille, notes du groupe
     src/photos/     compression (sharp → WebP) et service des photos
     src/search/     résumés des recettes du groupe (accueil, recherche)
-    src/shopping/   liste de courses du groupe, temps réel (Socket.IO)
+    src/shopping/   listes de courses, temps réel (Socket.IO)
     src/backup/     sauvegarde à chaud
     src/cli/        scripts : migrate, create-group, backup
     drizzle/        migrations SQL générées (versionnées)
@@ -131,7 +131,8 @@ Détail et commentaires dans [`apps/api/src/db/schema.ts`](apps/api/src/db/schem
 | `tags`, `recipe_tags`   | étiquettes libres (« Batch cooking », « Sans four »…)                             |
 | `favorites`             | favoris par personne                                                              |
 | `recipe_notes`          | notes du groupe sur une recette (astuce, variante), signées                       |
-| `shopping_lists`        | listes de courses d'un groupe                                                     |
+| `shopping_lists`        | listes de courses d'un groupe, commune ou restreinte à quelques personnes         |
+| `shopping_list_members` | personnes d'une liste restreinte                                                  |
 | `shopping_list_recipes` | recettes ajoutées à une liste, avec le nombre de parts voulu                      |
 | `shopping_list_items`   | lignes de la liste : cochée, par qui, quand ; rayon pour le tri                   |
 
@@ -280,10 +281,20 @@ Chaque groupe a **une liste en cours** (`/api/shopping-list`, derrière
 - **Cocher** (`PATCH /items/:id`, `{ checked }`) signe la coche avec la personne
   courante ; **retirer** une ligne (`DELETE /items/:id`) ; **vider**
   (`POST /clear`) archive la liste et en commence une nouvelle.
+- **Avec qui ?** À côté de la liste du groupe, on peut ouvrir des listes
+  **restreintes à quelques personnes** (`shopping_lists.restricted`) :
+  `GET /api/shopping-lists` (les miennes), `POST` (`{ memberIds }`, la personne
+  courante en fait toujours partie ; les mêmes personnes retrouvent leur liste)
+  et `DELETE /:id` (archivée). Toutes les routes ci-dessus acceptent
+  `?list=<id>` pour viser une liste restreinte ; sans ce paramètre, c'est celle
+  du groupe. Seules ses personnes y ont accès (`X-Member-Id`, avec la même
+  confiance que le reste de l'app), sinon 404. La liste choisie est retenue sur
+  l'appareil et sert aussi au bouton « Ajouter aux courses ».
 - **Temps réel** : Socket.IO sur `/api/socket.io`. Le client envoie
-  `auth: { token, memberId }` ; le serveur vérifie le jeton comme le garde, puis
+  `auth: { token, memberId, listId? }` ; le serveur vérifie le jeton comme le garde, puis
   envoie `list` (liste complète) à la connexion et après chaque modification,
-  et `presence` (personnes qui ont la liste ouverte). Le canal ne reçoit rien :
+  `presence` (personnes qui ont la liste ouverte) et `closed` (liste restreinte
+  supprimée). Le canal ne reçoit rien :
   toutes les modifications passent par HTTP.
 - **Front** : store `useShoppingStore` (`apps/web/src/stores/shopping.ts`), écran
   `ShoppingView` (temps réel ouvert seulement quand l'écran est affiché) et
@@ -292,7 +303,7 @@ Chaque groupe a **une liste en cours** (`/api/shopping-list`, derrière
   qu'à la connexion, régénérer un lien coupe les connexions ouvertes du groupe
   (`GroupsService.onTokenRegenerated`).
 - **Home Assistant** : l'intégration `custom_components/recettes` (installable
-  avec HACS) expose la liste en entité `todo`, synchronisée dans les deux sens
+  avec HACS) expose la liste du groupe entier en entité `todo`, synchronisée dans les deux sens
   par les mêmes routes et le même canal temps réel. Installation et carte :
   [`custom_components/recettes/README.md`](custom_components/recettes/README.md).
 

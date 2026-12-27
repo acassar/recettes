@@ -63,7 +63,7 @@ export class IngredientsService {
   }
 
   update(id: string, changes: UpdateIngredientInput): IngredientDto {
-    const { row, groupIds } = this.db.transaction((tx) => {
+    const { row, lists } = this.db.transaction((tx) => {
       const all = tx.select().from(ingredients).all()
       const before = all.find((i) => i.id === id)
       if (!before) throw new NotFoundException('Cet ingrédient n’est plus au catalogue.')
@@ -81,10 +81,10 @@ export class IngredientsService {
         .where(eq(ingredients.id, id))
         .returning()
         .get()
-      return { row, groupIds: this.shopping.syncIngredient(tx, before, row) }
+      return { row, lists: this.shopping.syncIngredient(tx, before, row) }
     })
-    for (const groupId of groupIds) {
-      this.gateway.broadcastList(groupId, this.shopping.getList(groupId))
+    for (const list of lists) {
+      this.gateway.broadcastList(list.groupId, this.shopping.toDto(list))
     }
     return toDto(row)
   }
