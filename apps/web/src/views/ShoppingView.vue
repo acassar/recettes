@@ -7,10 +7,12 @@ import {
   formatQuantity,
   type IngredientCategory,
   type ShoppingItemDto,
+  type ShoppingListDto,
 } from '@recettes/shared'
 import AppIcon from '@/components/AppIcon.vue'
 import MemberAvatar from '@/components/MemberAvatar.vue'
 import ShoppingListPicker from '@/components/ShoppingListPicker.vue'
+import { useConfirm } from '@/composables/useConfirm'
 import { useSessionStore } from '@/stores/session'
 import { useShoppingStore } from '@/stores/shopping'
 import { joinNames, listLabel } from '@/utils/shoppingLists'
@@ -19,6 +21,7 @@ const HIDE_KEY = 'recettes.shopping.hideChecked'
 
 const session = useSessionStore()
 const shopping = useShoppingStore()
+const { confirm: ask, answer } = useConfirm()
 
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -99,6 +102,7 @@ watch(
   () => shopping.selectedId,
   () => {
     confirming.value = null
+    answer(false)
     error.value = null
     // Écrit pour la liste supprimée, l'article n'a pas à partir dans celle du groupe.
     if (shopping.notice) newLabel.value = ''
@@ -136,6 +140,23 @@ async function run(action: () => Promise<unknown>) {
   } catch (e) {
     error.value = message(e)
   }
+}
+
+async function removeRecipe(recipe: ShoppingListDto['recipes'][number]) {
+  const confirmed = await ask({
+    title: `Retirer « ${recipe.title} » ?`,
+    text: 'Ses ingrédients seront aussi retirés de la liste.',
+    action: 'Retirer',
+  })
+  if (confirmed) await run(() => shopping.removeRecipe(recipe.recipeId))
+}
+
+async function removeItem(item: ShoppingItemDto) {
+  const confirmed = await ask({
+    title: `Retirer « ${item.label} » de la liste ?`,
+    action: 'Retirer',
+  })
+  if (confirmed) await run(() => shopping.removeItem(item.id))
 }
 
 async function addItem() {
@@ -241,7 +262,7 @@ async function share() {
               type="button"
               class="shop__chip-remove"
               :aria-label="`Retirer ${r.title} de la liste`"
-              @click="run(() => shopping.removeRecipe(r.recipeId))"
+              @click="removeRecipe(r)"
             >
               <AppIcon name="close" :size="16" />
             </button>
@@ -289,7 +310,7 @@ async function share() {
               type="button"
               class="shop__remove"
               :aria-label="`Retirer ${item.label}`"
-              @click="run(() => shopping.removeItem(item.id))"
+              @click="removeItem(item)"
             >
               <AppIcon name="close" :size="18" />
             </button>
