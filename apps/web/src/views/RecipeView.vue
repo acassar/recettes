@@ -434,7 +434,7 @@ function back() {
         <SendRecipePanel
           v-else
           :recipe-id="recipe.id"
-          :recipe-title="title"
+          :recipe-title="recipe.title"
           @sent="onSent"
           @close="sending = false"
         />

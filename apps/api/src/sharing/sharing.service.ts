@@ -108,8 +108,9 @@ export class SharingService {
       return { mode: 'share', recipeId: recipe.id, groupId: target.id, groupName: target.name }
     }
 
+    // La copie part avec le titre commun : le nom propre à ce groupe reste chez lui.
     const copyId = this.db.transaction((tx) => {
-      const id = this.copyRecipe(tx, this.named(tx, recipe, group.id), target.id, {
+      const id = this.copyRecipe(tx, recipe, target.id, {
         memberId: targetMemberId,
       })
       tx.insert(recipeGroups)
@@ -153,16 +154,6 @@ export class SharingService {
       this.settleTitle(tx, copyId, recipe.updatedAt)
       return { recipeId: currentIsOwner ? recipe.id : copyId }
     })
-  }
-
-  /** La recette avec le nom qu'elle porte dans ce groupe. */
-  private named(tx: Tx, recipe: RecipeRow, groupId: string): RecipeRow {
-    const link = tx
-      .select({ title: recipeGroups.title })
-      .from(recipeGroups)
-      .where(and(eq(recipeGroups.recipeId, recipe.id), eq(recipeGroups.groupId, groupId)))
-      .get()
-    return { ...recipe, title: link?.title ?? recipe.title }
   }
 
   /**

@@ -16,7 +16,7 @@ const links = {
   ],
 }
 
-async function setup(groups: Record<string, { id: string; name: string }>) {
+async function setup(groups: Record<string, { id: string; name: string; label?: string }>) {
   localStorage.setItem(
     STORAGE_KEY,
     JSON.stringify({ activeToken: 'secret', members: { secret: 'm1', club: 'f1' }, groups }),
@@ -53,6 +53,38 @@ describe('partage entre groupes', () => {
     await flushPromises()
     expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/recipes/r1/unlink')
     expect(wrapper.emitted('unlinked')).toEqual([['r2']])
+  })
+
+  it('nomme les groupes par leur nom public, malgré un libellé privé', async () => {
+    mockFetch((url, init) => {
+      if (url.endsWith('/links')) return { body: links }
+      if (init.method === 'POST') {
+        return {
+          status: 201,
+          body: { mode: 'share', recipeId: 'r1', groupId: 'g2', groupName: 'Club' },
+        }
+      }
+      return { body: group }
+    })
+    const router = await setup({
+      secret: { id: 'g1', name: 'Maison' },
+      club: { id: 'g2', name: 'Club', label: 'Les copains' },
+    })
+    const global = { plugins: [router] }
+    const linked = mount(RecipeLinks, { props: { recipeId: 'r1' }, global })
+    await flushPromises()
+    await linked.find('.links__pill').trigger('click')
+    expect(linked.text()).toContain('Liée · Club')
+    expect(linked.text()).not.toContain('Les copains')
+
+    const panel = mount(SendRecipePanel, {
+      props: { recipeId: 'r1', recipeTitle: 'Gratin' },
+      global,
+    })
+    expect(panel.find('.send__option').text()).toBe('Club · pour toi : Les copains')
+    await panel.find('.btn').trigger('click')
+    await flushPromises()
+    expect(panel.find('[role="status"]').text()).toBe('Recette partagée avec « Club ».')
   })
 
   it('n’affiche rien pour une recette d’un seul groupe', async () => {

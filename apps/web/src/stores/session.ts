@@ -29,7 +29,7 @@ interface StoredSession {
 
 export interface KnownGroup {
   id: string
-  /** Nom public : c'est lui qu'on montre aux autres (lien partagé, invitation). */
+  /** Nom public : le seul utilisé dans les liens (invitation, recette liée, envoi). */
   name: string
   /** Libellé privé de la personne choisie, si elle en a donné un. */
   label?: string
@@ -90,11 +90,6 @@ export const useSessionStore = defineStore('session', () => {
       .map(([t, g]) => ({ ...g, token: t, memberId: memberIds.value[t] ?? null }))
       .sort((a, b) => groupDisplayName(a).localeCompare(groupDisplayName(b), 'fr')),
   )
-
-  /** Nom d'un groupe cité par l'API : son libellé privé s'il est connu de l'appareil. */
-  function displayNameOf(g: { id: string; name: string }): string {
-    return deviceGroups.value.find((d) => d.id === g.id && d.label)?.label ?? g.name
-  }
 
   /** Met à jour le nom et le libellé d'un groupe d'après la réponse de l'API. */
   function remember(groupToken: string, g: GroupDto) {
@@ -348,7 +343,6 @@ export const useSessionStore = defineStore('session', () => {
     startGroup,
     renameGroup,
     setGroupLabel,
-    displayNameOf,
     regenerateLink,
     chooseMember,
     joinAs,
