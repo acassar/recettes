@@ -208,12 +208,17 @@ recette), plus groupes et courses. Couleurs et typo reprises dans
 44 px minimum.
 
 - **Accueil** : recettes de saison du mois (recette de la semaine, puces des
-  fruits et légumes du moment présents dans ces recettes, raccourcis « Envie
-  de… »).
+  fruits et légumes du moment présents dans ces recettes), puis « Toute
+  l’année » (recettes intemporelles, les plus récentes d'abord), lien vers
+  toutes les recettes et raccourcis « Envie de… ».
 - **Recherche** (`/recherche`) : texte libre, puces des filtres actifs, tri.
 - **Filtres** (`/recherche/filtres`) : plein écran, compteur « Voir N recettes »
   en direct, appliqués au clic. Les rubriques sont décrites dans
   `apps/web/src/utils/filterOptions.ts`.
+- **Nouvelle recette** (`/ajouter`) : la saisie est gardée en brouillon sur
+  l'appareil, un par groupe (`apps/web/src/recipes/draft.ts` : texte dans
+  `localStorage`, photo dans IndexedDB), jusqu'à l'enregistrement ou « Tout
+  effacer ». La modification d'une recette existante n'a pas de brouillon.
 
 ### Feuille de route
 

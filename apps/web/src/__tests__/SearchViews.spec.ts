@@ -65,7 +65,7 @@ describe('Accueil', () => {
     expect(wrapper.text()).toContain('en décembre')
     expect(wrapper.text()).toContain('Recette de la semaine')
     const titles = wrapper.findAll('.recipe-card__title').map((t) => t.text())
-    expect(titles.sort()).toEqual(['Gratin de poireaux', 'Pot-au-feu'])
+    expect(titles.sort()).toEqual(['Gratin de poireaux', 'Pot-au-feu', 'Pâtes au beurre'])
     expect(wrapper.text()).not.toContain('Tarte aux fraises')
     // Envies : compteurs calculés sur toutes les recettes.
     const cravings = wrapper.findAll('.craving').map((c) => c.text())
@@ -84,6 +84,34 @@ describe('Accueil', () => {
     expect(wrapper.find('.home__more').attributes('href')).toBe(
       '/recherche?saison=maintenant&avec=navet',
     )
+  })
+
+  it('montre à part les recettes sans produit de saison, les plus récentes d’abord', async () => {
+    const cookies = summary({
+      id: 'cookies',
+      title: 'Cookies',
+      course: 'dessert',
+      createdAt: '2026-12-20T10:00:00.000Z',
+    })
+    serve([...sampleRecipes(), cookies])
+    const { wrapper } = await mountAt(HomeView, '/')
+    const section = wrapper.find('.home__timeless')
+    expect(section.text()).toContain('Toute l’année')
+    expect(section.findAll('.recipe-card__title').map((t) => t.text())).toEqual([
+      'Cookies',
+      'Pâtes au beurre',
+    ])
+    expect(section.find('.home__more').attributes('href')).toBe(
+      '/recherche?saison=intemporelle&tri=recentes',
+    )
+  })
+
+  it('mène à toutes les recettes, même celles hors saison', async () => {
+    serve()
+    const { wrapper } = await mountAt(HomeView, '/')
+    const all = wrapper.find('.home__all')
+    expect(all.text()).toBe('Voir toutes les recettes (4)')
+    expect(all.attributes('href')).toBe('/recherche')
   })
 
   it('invite à ajouter une recette quand il n’y en a pas', async () => {
