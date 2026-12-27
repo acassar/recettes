@@ -4,7 +4,9 @@ import { RouterLink } from 'vue-router'
 import type { TrashedRecipeDto } from '@recettes/shared'
 import { api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
+import { useRecipesStore } from '@/stores/recipes'
 
+const recipes = useRecipesStore()
 const items = ref<TrashedRecipeDto[] | null>(null)
 const error = ref<string | null>(null)
 const restoreError = ref<string | null>(null)
@@ -23,6 +25,8 @@ async function restore(item: TrashedRecipeDto) {
   restoreError.value = null
   try {
     await api(`/recipes/${item.id}/restore`, { method: 'POST' })
+    // L'accueil et la recherche gardent la liste en mémoire.
+    if (recipes.loaded) void recipes.load(true)
     items.value = items.value?.filter((i) => i.id !== item.id) ?? null
   } catch (e) {
     restoreError.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
