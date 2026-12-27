@@ -1,6 +1,17 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted } from 'vue'
 import { RouterView } from 'vue-router'
 import BottomNav from '@/components/BottomNav.vue'
+import { useSessionStore } from '@/stores/session'
+
+const session = useSessionStore()
+
+/** L'app installée reste ouverte longtemps : au retour, on relit les noms des groupes. */
+function onVisible() {
+  if (document.visibilityState === 'visible') void session.refreshGroups()
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 </script>
 
 <template>

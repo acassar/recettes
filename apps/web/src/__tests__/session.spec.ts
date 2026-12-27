@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api/client'
 import { STORAGE_KEY, useSessionStore } from '@/stores/session'
@@ -54,7 +54,7 @@ describe('session', () => {
     expect(fetch.mock.calls[1]?.[0]).toBe('/api/groups/secret/members')
   })
 
-  it('relit les noms des autres groupes de l’appareil', async () => {
+  it('relit les noms des groupes de l’appareil', async () => {
     const club = { id: 'g2', name: 'Club', privateName: 'Les copains', members: [] }
     mockFetch((url) =>
       url.includes('/groups/perdu')
@@ -65,7 +65,7 @@ describe('session', () => {
       STORAGE_KEY,
       JSON.stringify({
         activeToken: 'secret',
-        members: { secret: 'm1' },
+        members: { secret: 'm1', club: 'f1' },
         groups: {
           secret: { id: 'g1', name: 'Maison' },
           club: { id: 'g2', name: 'Ancien nom' },
@@ -75,12 +75,57 @@ describe('session', () => {
     )
     const session = useSessionStore()
     await session.restore()
-    await session.refreshOtherGroups()
+    await session.refreshGroups()
     expect(session.otherGroups.map((g) => [g.name, g.privateName])).toEqual([
       ['Club', 'Les copains'],
       ['Perdu', undefined],
     ])
     expect(session.group?.name).toBe('Maison')
+  })
+
+  it('voit le nom privé donné par une autre personne, une fois dans le groupe', async () => {
+    let privateName: string | null = null
+    mockFetch(() => ({ body: { ...group, privateName } }))
+    const session = useSessionStore()
+    await session.openGroup('secret')
+    privateName = 'Nou'
+    // Un autre onglet a ajouté un groupe : il doit rester dans le stockage.
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)!)
+    saved.groups.amis = { id: 'g9', name: 'Amis' }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
+
+    await session.refreshGroups()
+    expect(session.group?.privateName).toBe('Nou')
+    expect(session.deviceGroups[0]?.privateName).toBeUndefined()
+    expect(localStorage.getItem(STORAGE_KEY)).toContain('Amis')
+    session.chooseMember('m2')
+    expect(session.deviceGroups[0]?.privateName).toBe('Nou')
+  })
+
+  it('ignore une relecture dépassée par un renommage', async () => {
+    const old = group
+    let release: () => void = () => {}
+    const slow = new Promise<void>((resolve) => (release = resolve))
+    mockFetch(() => ({ body: old }))
+    const session = useSessionStore()
+    await session.openGroup('secret')
+    session.chooseMember('m1')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (_url, init) => {
+        if (init?.method === 'PUT') {
+          return new Response(JSON.stringify({ ...group, privateName: 'Nou' }))
+        }
+        await slow
+        return new Response(JSON.stringify(old))
+      }),
+    )
+    const refreshing = session.refreshGroups()
+    await session.setPrivateName('Nou')
+    release()
+    await refreshing
+    expect(session.group?.privateName).toBe('Nou')
+    expect(session.deviceGroups[0]?.privateName).toBe('Nou')
   })
 
   it('oublie un lien qui n’existe plus', async () => {

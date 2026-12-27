@@ -61,6 +61,14 @@ function readStorage(): StoredSession {
   return { activeToken: null, members: {}, groups: {} }
 }
 
+function writeStorage(data: StoredSession) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+  } catch {
+    // Navigation privée stricte : la session ne survivra pas au rechargement.
+  }
+}
+
 export const useSessionStore = defineStore('session', () => {
   const stored = readStorage()
   const token = ref<string | null>(stored.activeToken)
@@ -81,7 +89,16 @@ export const useSessionStore = defineStore('session', () => {
   /** Groupes de l'appareil, par ordre alphabétique. */
   const deviceGroups = computed<DeviceGroup[]>(() =>
     Object.entries(knownGroups.value)
-      .map(([t, g]) => ({ ...g, token: t, memberId: memberIds.value[t] ?? null }))
+      .map(([t, { privateName, ...g }]) => {
+        const person = memberIds.value[t] ?? null
+        // Lien ouvert sans avoir rejoint le groupe : on n'en connaît que le nom public.
+        return {
+          ...g,
+          ...(person && privateName ? { privateName } : {}),
+          token: t,
+          memberId: person,
+        }
+      })
       .sort((a, b) => groupDisplayName(a).localeCompare(groupDisplayName(b), 'fr')),
   )
 
@@ -103,16 +120,11 @@ export const useSessionStore = defineStore('session', () => {
 
   function persist() {
     setCredentials(token.value, memberId.value)
-    try {
-      const data: StoredSession = {
-        activeToken: token.value,
-        members: memberIds.value,
-        groups: knownGroups.value,
-      }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    } catch {
-      // Navigation privée stricte : la session ne survivra pas au rechargement.
-    }
+    writeStorage({
+      activeToken: token.value,
+      members: memberIds.value,
+      groups: knownGroups.value,
+    })
   }
 
   /** Ouvre un lien de groupe (écran « Qui es-tu ? ») sans encore choisir de personne. */
@@ -214,22 +226,36 @@ export const useSessionStore = defineStore('session', () => {
     updateGroup('/groups/current/private-name', 'PUT', { privateName })
 
   /**
-   * Relit les noms des autres groupes de l'appareil : une autre personne a pu
-   * les changer. Un échec (hors ligne, lien changé) garde les noms connus.
+   * Relit les groupes de l'appareil : une autre personne a pu changer leurs
+   * noms. Un échec (hors ligne, lien changé) garde ce qu'on connaît.
    */
-  async function refreshOtherGroups(): Promise<void> {
-    await Promise.all(
-      otherGroups.value.map(async (g) => {
-        try {
-          const loaded = await api<GroupDto>(`/groups/${encodeURIComponent(g.token)}`)
-          if (loaded.id !== g.id || !knownGroups.value[g.token]) return
-          remember(g.token, loaded)
-          persist()
-        } catch {
-          // Pas bloquant.
-        }
-      }),
-    )
+  async function refreshGroups(): Promise<void> {
+    await Promise.all(Object.keys(knownGroups.value).map(refreshGroup))
+  }
+
+  async function refreshGroup(groupToken: string) {
+    const known = knownGroups.value[groupToken]
+    const opened = token.value === groupToken ? group.value : null
+    let loaded: GroupDto
+    try {
+      loaded = await api<GroupDto>(`/groups/${encodeURIComponent(groupToken)}`)
+    } catch {
+      return
+    }
+    // Groupe ouvert, modifié ou oublié entre-temps : cette réponse est périmée.
+    if (!known || loaded.id !== known.id || knownGroups.value[groupToken] !== known) return
+    if ((token.value === groupToken ? group.value : null) !== opened) return
+    if (opened) group.value = loaded
+    if (known.name === loaded.name && known.privateName === (loaded.privateName ?? undefined)) {
+      return
+    }
+    remember(groupToken, loaded)
+    // Seulement ces noms : un autre onglet a pu ajouter des groupes au stockage.
+    const saved = readStorage()
+    if (saved.groups?.[groupToken]) {
+      saved.groups[groupToken] = toKnownGroup(loaded)
+      writeStorage(saved)
+    }
   }
 
   /** Nouveau lien pour le groupe courant : l'ancien ne marche plus, nulle part. */
@@ -323,7 +349,7 @@ export const useSessionStore = defineStore('session', () => {
     startGroup,
     renameGroup,
     setPrivateName,
-    refreshOtherGroups,
+    refreshGroups,
     regenerateLink,
     chooseMember,
     joinAs,

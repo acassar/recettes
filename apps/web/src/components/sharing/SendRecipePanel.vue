@@ -33,7 +33,7 @@ const modes: { value: SendMode; label: string; text: string }[] = [
   },
 ]
 
-onMounted(() => session.refreshOtherGroups())
+onMounted(() => session.refreshGroups())
 
 watchEffect(() => {
   if (!targetToken.value && session.otherGroups.length === 1) {

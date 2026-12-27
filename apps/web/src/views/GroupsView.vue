@@ -8,7 +8,7 @@ import { groupDisplayName, useSessionStore, type DeviceGroup } from '@/stores/se
 const session = useSessionStore()
 const router = useRouter()
 
-onMounted(() => session.refreshOtherGroups())
+onMounted(() => session.refreshGroups())
 
 /** Message court après une action (« Lien copié »…), lu par les lecteurs d'écran. */
 const notice = ref<string | null>(null)
