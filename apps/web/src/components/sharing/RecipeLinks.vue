@@ -27,7 +27,7 @@ const otherGroups = computed(
   () => links.value?.groups.filter((g) => g.id !== session.group?.id) ?? [],
 )
 const isLinked = computed(() => otherGroups.value.length > 0)
-const summary = computed(() => otherGroups.value.map((g) => g.name).join(', '))
+const summary = computed(() => otherGroups.value.map((g) => session.displayNameOf(g)).join(', '))
 
 async function load() {
   const requested = props.recipeId
@@ -94,7 +94,7 @@ defineExpose({ reload: load })
       </p>
       <ul class="links__groups">
         <li v-for="g in links?.groups" :key="g.id">
-          <strong>{{ g.name }}</strong>
+          <strong>{{ session.displayNameOf(g) }}</strong>
           <span v-if="g.id === session.group?.id" class="muted"> · ce groupe</span>
           <span v-if="g.isOwner" class="muted"> · créée ici</span>
         </li>

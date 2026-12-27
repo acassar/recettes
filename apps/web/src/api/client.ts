@@ -30,7 +30,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('content-type', 'application/json')
   }
   if (credentials.token) headers.set(GROUP_TOKEN_HEADER, credentials.token)
-  if (credentials.memberId) headers.set(MEMBER_ID_HEADER, credentials.memberId)
+  if (credentials.memberId && !headers.has(MEMBER_ID_HEADER)) {
+    headers.set(MEMBER_ID_HEADER, credentials.memberId)
+  }
 
   let response: Response
   try {

@@ -9,6 +9,7 @@ import {
 } from '@recettes/shared'
 import { DB } from '../db/database.module.js'
 import type { Db } from '../db/database.js'
+import { titleInGroup } from '../db/recipe-title.js'
 import {
   ingredients,
   recipeGroups,
@@ -290,16 +291,22 @@ export class ShoppingService {
   }
 
   toDto(list: ListRow): ShoppingListDto {
+    // Jointure externe : une recette retirée du groupe reste dans sa liste.
+    const inListGroup = and(
+      eq(recipeGroups.recipeId, recipes.id),
+      eq(recipeGroups.groupId, list.groupId),
+    )
     const listRecipes = this.db
       .select({
         recipeId: shoppingListRecipes.recipeId,
-        title: recipes.title,
+        title: titleInGroup,
         servings: shoppingListRecipes.servings,
       })
       .from(shoppingListRecipes)
       .innerJoin(recipes, eq(recipes.id, shoppingListRecipes.recipeId))
+      .leftJoin(recipeGroups, inListGroup)
       .where(eq(shoppingListRecipes.listId, list.id))
-      .orderBy(asc(recipes.title))
+      .orderBy(asc(titleInGroup))
       .all()
 
     const items = this.db
@@ -310,16 +317,17 @@ export class ShoppingService {
 
     const sources = items.length
       ? this.db
-          .select({ itemId: shoppingListItemRecipes.itemId, title: recipes.title })
+          .select({ itemId: shoppingListItemRecipes.itemId, title: titleInGroup })
           .from(shoppingListItemRecipes)
           .innerJoin(recipes, eq(recipes.id, shoppingListItemRecipes.recipeId))
+          .leftJoin(recipeGroups, inListGroup)
           .where(
             inArray(
               shoppingListItemRecipes.itemId,
               items.map((i) => i.id),
             ),
           )
-          .orderBy(asc(recipes.title))
+          .orderBy(asc(titleInGroup))
           .all()
       : []
     const titlesByItem = new Map<string, string[]>()

@@ -114,6 +114,32 @@ describe('Fiche recette', () => {
     })
   })
 
+  it('renomme une recette liée dans ce groupe seulement', async () => {
+    const groups = [
+      { id: 'g1', name: 'Maison' },
+      { id: 'g2', name: 'Club' },
+    ]
+    const fetch = mockGroupFetch((_url, init) => ({
+      body: recipe({ groups, groupTitle: init.method === 'PUT' ? 'La soupe de Mamie' : null }),
+    }))
+    const { wrapper } = await mountView()
+    await wrapper.get('.group-title__open').trigger('click')
+    await wrapper.get('#group-title').setValue('La soupe de Mamie')
+    await wrapper.get('.group-title__form').trigger('submit')
+    await flushPromises()
+    const put = fetch.mock.calls.find(([, init]) => init?.method === 'PUT')!
+    expect(put[0]).toBe('/api/recipes/r1/group-title')
+    expect(put[1]?.body).toBe(JSON.stringify({ title: 'La soupe de Mamie' }))
+    expect(wrapper.get('h1').text()).toBe('La soupe de Mamie')
+    expect(wrapper.get('.group-title__common').text()).toContain('Velouté de potimarron')
+  })
+
+  it('ne propose pas de nom propre au groupe si la recette n’est pas liée', async () => {
+    mockGroupFetch(() => ({ body: recipe() }))
+    const { wrapper } = await mountView()
+    expect(wrapper.find('.group-title').exists()).toBe(false)
+  })
+
   it('ajuste les quantités au nombre de parts', async () => {
     mockGroupFetch(() => ({ body: recipe() }))
     const { wrapper } = await mountView()

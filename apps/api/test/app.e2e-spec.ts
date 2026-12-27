@@ -128,6 +128,78 @@ describe('API (e2e)', () => {
     expect(opened.body.name).toBe('Le club')
   })
 
+  it('garde le libellé privé d’un groupe pour la personne qui l’a donné', async () => {
+    const server = app.getHttpServer()
+    const join = async (name: string) =>
+      (await request(server).post(`/api/groups/${token}/members`).send({ name })).body.id as string
+    const as = (id: string) => ({ 'X-Group-Token': token, 'X-Member-Id': id })
+    const alice = await join('Alice')
+    const david = await join('David')
+    const setLabel = (headers: Record<string, string>, label: string | null) =>
+      request(server).put('/api/groups/current/label').set(headers).send({ label })
+
+    await setLabel({ 'X-Member-Id': alice }, 'Chez moi').expect(401)
+    await setLabel({ 'X-Group-Token': token }, 'Chez moi').expect(400)
+    const labelled = await setLabel(as(alice), ' Chez moi ').expect(200)
+    expect(labelled.body).toMatchObject({ name: 'Maison', label: 'Chez moi' })
+
+    const seenByDavid = await request(server).get('/api/groups/current').set(as(david))
+    expect(seenByDavid.body.label).toBeNull()
+    expect(JSON.stringify(seenByDavid.body)).not.toContain('Chez moi')
+    const opened = await request(server).get(`/api/groups/${token}`).set('X-Member-Id', alice)
+    expect(opened.body.label).toBe('Chez moi')
+
+    const cleared = await setLabel(as(alice), '  ').expect(200)
+    expect(cleared.body.label).toBeNull()
+  })
+
+  it('donne à une recette liée un nom propre au groupe', async () => {
+    const server = app.getHttpServer()
+    const db = app.get<Db>(DB)
+    const groupsService = new GroupsService(db)
+    const nous = groupsService.getByToken(token)
+    const club = groupsService.createGroup('Club')
+    const recipe = db
+      .insert(recipes)
+      .values({ title: 'Gratin', ownerGroupId: nous.id })
+      .returning()
+      .get()
+    db.insert(recipeGroups).values({ recipeId: recipe.id, groupId: nous.id }).run()
+    const ours = { 'X-Group-Token': token }
+    const theirs = { 'X-Group-Token': club.token }
+    const rename = (headers: Record<string, string>, title: string | null) =>
+      request(server).put(`/api/recipes/${recipe.id}/group-title`).set(headers).send({ title })
+
+    await rename({}, 'Le plat du dimanche').expect(401)
+    await rename(theirs, 'Le plat du dimanche').expect(404)
+    // Un seul groupe : on change directement le titre.
+    await rename(ours, 'Le plat du dimanche').expect(400)
+    db.insert(recipeGroups).values({ recipeId: recipe.id, groupId: club.id }).run()
+    const renamed = await rename(ours, ' Le plat du dimanche ').expect(200)
+    expect(renamed.body).toMatchObject({ title: 'Gratin', groupTitle: 'Le plat du dimanche' })
+
+    const seenByClub = await request(server).get(`/api/recipes/${recipe.id}`).set(theirs)
+    expect(seenByClub.body).toMatchObject({ title: 'Gratin', groupTitle: null })
+    expect(JSON.stringify(seenByClub.body)).not.toContain('dimanche')
+
+    const summaries = async (headers: Record<string, string>) =>
+      (await request(server).get('/api/search/recipes').set(headers)).body
+    expect(await summaries(ours)).toMatchObject([
+      { title: 'Le plat du dimanche', commonTitle: 'Gratin' },
+    ])
+    expect(await summaries(theirs)).toMatchObject([{ title: 'Gratin', commonTitle: null }])
+
+    const list = await request(server)
+      .post('/api/shopping-list/recipes')
+      .set(ours)
+      .send({ recipeId: recipe.id })
+    expect(list.body.recipes).toMatchObject([{ title: 'Le plat du dimanche' }])
+
+    // Reprendre le titre commun, c'est ne plus avoir de nom propre.
+    const reset = await rename(ours, 'Gratin').expect(200)
+    expect(reset.body.groupTitle).toBeNull()
+  })
+
   it('partage, copie et délie une recette entre groupes', async () => {
     const server = app.getHttpServer()
     const db = app.get<Db>(DB)

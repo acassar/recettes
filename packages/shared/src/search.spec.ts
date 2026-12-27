@@ -21,6 +21,7 @@ function recipe(overrides: Partial<RecipeSummaryDto>): RecipeSummaryDto {
   return {
     id: `r${n}`,
     title: `Recette ${n}`,
+    commonTitle: null,
     description: null,
     photoUrl: null,
     course: 'plat',
@@ -112,6 +113,12 @@ describe('normalizeText', () => {
 })
 
 describe('textScore et recherche libre', () => {
+  it('trouve une recette renommée par le groupe sous ses deux noms', () => {
+    const renamed = recipe({ title: 'La soupe de Mamie', commonTitle: 'Velouté de potimarron' })
+    expect(textScore(renamed, 'mamie')).toBeGreaterThan(0)
+    expect(textScore(renamed, 'velouté')).toBeGreaterThan(0)
+  })
+
   it('cherche dans le titre, les ingrédients, les étiquettes et la description', () => {
     expect(ids(searchRecipes(all, filters({ q: 'poireau' }), 12))).toEqual(['gratin', 'pot'])
     expect(ids(searchRecipes(all, filters({ q: 'reconfort' }), 12))).toEqual(['gratin'])

@@ -23,7 +23,10 @@ export interface MemberDto {
 
 export interface GroupDto {
   id: string
+  /** Nom public, le même pour tout le groupe. */
   name: string
+  /** Libellé privé de la personne courante (`X-Member-Id`), `null` si elle n'en a pas. */
+  label: string | null
   members: MemberDto[]
 }
 

@@ -16,6 +16,7 @@ import {
 } from '@recettes/shared'
 import { DB } from '../db/database.module.js'
 import type { Db } from '../db/database.js'
+import { titleInGroup } from '../db/recipe-title.js'
 import {
   favorites,
   groups,
@@ -89,6 +90,32 @@ export class RecipesService {
     }
   }
 
+  /**
+   * Nom d'une recette liée dans le groupe courant ; les autres groupes gardent
+   * le leur. `null`, ou le titre commun lui-même : on revient au titre commun.
+   */
+  setGroupTitle(groupId: string, recipeId: string, title: string | null): RecipeDto {
+    const recipe = this.assertVisible(groupId, recipeId)
+    if (title !== null) {
+      const links = this.db
+        .select({ groupId: recipeGroups.groupId })
+        .from(recipeGroups)
+        .where(eq(recipeGroups.recipeId, recipeId))
+        .all()
+      if (links.length < 2) {
+        throw new BadRequestException(
+          "Cette recette n'est que dans ce groupe : change directement son titre.",
+        )
+      }
+    }
+    this.db
+      .update(recipeGroups)
+      .set({ title: title === recipe.title ? null : title })
+      .where(and(eq(recipeGroups.recipeId, recipeId), eq(recipeGroups.groupId, groupId)))
+      .run()
+    return this.get(groupId, recipeId)
+  }
+
   create(groupId: string, memberId: string | undefined, data: RecipeData): RecipeDto {
     const id = this.db.transaction((tx) => {
       const recipe = tx
@@ -153,7 +180,7 @@ export class RecipesService {
     return this.db
       .select({
         id: recipes.id,
-        title: recipes.title,
+        title: titleInGroup,
         photoPath: recipes.photoPath,
         deletedAt: recipes.deletedAt,
       })
@@ -335,7 +362,7 @@ export class RecipesService {
       .orderBy(asc(recipeNotes.createdAt))
       .all()
     const inGroups = this.db
-      .select({ id: groups.id, name: groups.name })
+      .select({ id: groups.id, name: groups.name, title: recipeGroups.title })
       .from(recipeGroups)
       .innerJoin(groups, eq(groups.id, recipeGroups.groupId))
       .where(eq(recipeGroups.recipeId, recipe.id))
@@ -377,6 +404,7 @@ export class RecipesService {
     return {
       id: recipe.id,
       title: recipe.title,
+      groupTitle: inGroups.find((g) => g.id === groupId)?.title ?? null,
       description: recipe.description,
       servings: recipe.servings,
       prepMinutes: recipe.prepMinutes,
@@ -418,7 +446,8 @@ export class RecipesService {
       })),
       favoritedBy,
       ownerGroupId: recipe.ownerGroupId,
-      groups: inGroups,
+      // Le nom donné par un autre groupe reste chez lui.
+      groups: inGroups.map(({ id, name }) => ({ id, name })),
       createdBy: person(recipe.createdByMemberId),
       updatedBy: person(recipe.updatedByMemberId),
       createdAt: recipe.createdAt.toISOString(),
