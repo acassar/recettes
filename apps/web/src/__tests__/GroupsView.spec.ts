@@ -126,37 +126,42 @@ describe('Groupes', () => {
     expect(useSessionStore().token).toBe('neuf')
   })
 
-  it('donne un libellé privé au groupe, puis l’enlève', async () => {
+  it('donne un nom privé au groupe, puis l’enlève', async () => {
     const fetch = mockFetch((_url, init) =>
       init.method === 'PUT'
-        ? { body: { ...group, ...(JSON.parse(String(init.body)) as { label: string | null }) } }
+        ? {
+            body: {
+              ...group,
+              ...(JSON.parse(String(init.body)) as { privateName: string | null }),
+            },
+          }
         : { body: group },
     )
     const { wrapper } = await mountView()
     const save = async (value: string) => {
       await wrapper
         .findAll('.groups__action')
-        .find((b) => b.text() === 'Libellé privé')!
+        .find((b) => b.text() === 'Nom privé')!
         .trigger('click')
-      await wrapper.find('#group-label').setValue(value)
+      await wrapper.find('#group-private-name').setValue(value)
       await wrapper.find('form').trigger('submit')
       await flushPromises()
     }
     const card = () => wrapper.find('.groups__card--current')
 
     await save(' Chez moi ')
-    expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/groups/current/label')
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/groups/current/private-name')
     expect(card().find('.groups__name').text()).toBe('Chez moi')
-    expect(card().find('.groups__public').text()).toBe('Libellé privé · nom public : Maison')
+    expect(card().find('.groups__public').text()).toBe('Nom public, pour les liens : Maison')
 
     await save('  ')
-    expect(fetch.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ label: null }))
+    expect(fetch.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ privateName: null }))
     expect(card().find('.groups__name').text()).toBe('Maison')
     expect(card().find('.groups__public').exists()).toBe(false)
   })
 
-  it('partage le nom public, jamais le libellé privé', async () => {
-    mockFetch(() => ({ body: { ...group, label: 'Chez moi' } }))
+  it('partage le nom public, jamais le nom privé', async () => {
+    mockFetch(() => ({ body: { ...group, privateName: 'Chez moi' } }))
     const share = vi.fn<Navigator['share']>(async () => undefined)
     vi.stubGlobal('navigator', { ...navigator, share })
     const { wrapper } = await mountView()

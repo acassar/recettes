@@ -1,9 +1,7 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
-  Headers,
   HttpCode,
   Ip,
   Param,
@@ -14,14 +12,13 @@ import {
 } from '@nestjs/common'
 import {
   createMemberSchema,
-  groupLabelInputSchema,
+  groupPrivateNameInputSchema,
   groupNameInputSchema,
-  MEMBER_ID_HEADER,
   newGroupInputSchema,
   type CreateMemberInput,
   type CreatedGroupDto,
   type GroupDto,
-  type GroupLabelInput,
+  type GroupPrivateNameInput,
   type GroupNameInput,
   type GroupTokenDto,
   type MemberDto,
@@ -41,11 +38,8 @@ export class GroupsController {
   /** Groupe de la session courante (jeton dans l'en-tête). */
   @Get('current')
   @UseGuards(GroupTokenGuard)
-  current(
-    @CurrentGroup() group: GroupRow,
-    @CurrentMemberId() memberId: string | undefined,
-  ): GroupDto {
-    return this.groups.toDto(group, memberId)
+  current(@CurrentGroup() group: GroupRow): GroupDto {
+    return this.groups.toDto(group)
   }
 
   /**
@@ -91,24 +85,19 @@ export class GroupsController {
   @UseGuards(GroupTokenGuard)
   rename(
     @CurrentGroup() group: GroupRow,
-    @CurrentMemberId() memberId: string | undefined,
     @Body({ schema: groupNameInputSchema }) body: GroupNameInput,
   ): GroupDto {
-    return this.groups.toDto(this.groups.rename(group, body.name), memberId)
+    return this.groups.toDto(this.groups.rename(group, body.name))
   }
 
-  /** Libellé privé du groupe : ne change que ce que voit la personne courante. */
-  @Put('current/label')
+  /** Nom privé du groupe : ce que ses membres voient dans l'app, jamais dans un lien. */
+  @Put('current/private-name')
   @UseGuards(GroupTokenGuard)
-  setLabel(
+  setPrivateName(
     @CurrentGroup() group: GroupRow,
-    @CurrentMemberId() memberId: string | undefined,
-    @Body({ schema: groupLabelInputSchema }) body: GroupLabelInput,
+    @Body({ schema: groupPrivateNameInputSchema }) body: GroupPrivateNameInput,
   ): GroupDto {
-    if (!memberId) {
-      throw new BadRequestException('Choisis qui tu es pour donner ton libellé au groupe.')
-    }
-    return this.groups.setLabel(group, memberId, body.label)
+    return this.groups.toDto(this.groups.setPrivateName(group, body.privateName))
   }
 
   /** Nouveau lien secret : l'ancien cesse de fonctionner sur tous les appareils. */
@@ -121,11 +110,8 @@ export class GroupsController {
 
   /** Ouverture du lien `/g/<token>` : nom du groupe et liste des personnes pour « Qui es-tu ? ». */
   @Get(':token')
-  open(
-    @Param('token') token: string,
-    @Headers(MEMBER_ID_HEADER) memberId: string | undefined,
-  ): GroupDto {
-    return this.groups.toDto(this.groups.getByToken(token), memberId)
+  open(@Param('token') token: string): GroupDto {
+    return this.groups.toDto(this.groups.getByToken(token))
   }
 
   /** « Je ne suis pas dans la liste » : ajoute un prénom au groupe. */

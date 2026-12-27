@@ -16,7 +16,7 @@ const links = {
   ],
 }
 
-async function setup(groups: Record<string, { id: string; name: string; label?: string }>) {
+async function setup(groups: Record<string, { id: string; name: string; privateName?: string }>) {
   localStorage.setItem(
     STORAGE_KEY,
     JSON.stringify({ activeToken: 'secret', members: { secret: 'm1', club: 'f1' }, groups }),
@@ -55,9 +55,12 @@ describe('partage entre groupes', () => {
     expect(wrapper.emitted('unlinked')).toEqual([['r2']])
   })
 
-  it('nomme les groupes par leur nom public, malgré un libellé privé', async () => {
+  it('montre le nom privé dans les choix, mais le nom public sur une recette liée', async () => {
     mockFetch((url, init) => {
       if (url.endsWith('/links')) return { body: links }
+      if (url.includes('/groups/club')) {
+        return { body: { id: 'g2', name: 'Club', privateName: 'Les copains', members: [] } }
+      }
       if (init.method === 'POST') {
         return {
           status: 201,
@@ -68,7 +71,7 @@ describe('partage entre groupes', () => {
     })
     const router = await setup({
       secret: { id: 'g1', name: 'Maison' },
-      club: { id: 'g2', name: 'Club', label: 'Les copains' },
+      club: { id: 'g2', name: 'Club', privateName: 'Les copains' },
     })
     const global = { plugins: [router] }
     const linked = mount(RecipeLinks, { props: { recipeId: 'r1' }, global })
@@ -81,10 +84,10 @@ describe('partage entre groupes', () => {
       props: { recipeId: 'r1', recipeTitle: 'Gratin' },
       global,
     })
-    expect(panel.find('.send__option').text()).toBe('Club · pour toi : Les copains')
+    expect(panel.find('.send__option').text()).toBe('Les copains · nom public : Club')
     await panel.find('.btn').trigger('click')
     await flushPromises()
-    expect(panel.find('[role="status"]').text()).toBe('Recette partagée avec « Club ».')
+    expect(panel.find('[role="status"]').text()).toBe('Recette partagée avec « Les copains ».')
   })
 
   it('n’affiche rien pour une recette d’un seul groupe', async () => {

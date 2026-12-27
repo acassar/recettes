@@ -1,12 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import {
-  MEMBER_ID_HEADER,
-  type CreatedGroupDto,
-  type GroupDto,
-  type GroupTokenDto,
-  type MemberDto,
-} from '@recettes/shared'
+import type { CreatedGroupDto, GroupDto, GroupTokenDto, MemberDto } from '@recettes/shared'
 import { ApiError, api, setCredentials } from '@/api/client'
 
 /**
@@ -29,19 +23,19 @@ interface StoredSession {
 
 export interface KnownGroup {
   id: string
-  /** Nom public : le seul utilisé dans les liens (invitation, recette liée, envoi). */
+  /** Nom public : le seul utilisé dans les liens (invitation, recette liée). */
   name: string
-  /** Libellé privé de la personne choisie, si elle en a donné un. */
-  label?: string
+  /** Nom privé, vu par toutes les personnes du groupe, s'il y en a un. */
+  privateName?: string
 }
 
-/** Nom d'un groupe pour la personne courante : son libellé privé, sinon le nom public. */
-export function groupDisplayName(g: { name: string; label?: string | null }): string {
-  return g.label || g.name
+/** Nom d'un groupe pour ses membres, dans l'app : le nom privé, sinon le nom public. */
+export function groupDisplayName(g: { name: string; privateName?: string | null }): string {
+  return g.privateName || g.name
 }
 
 function toKnownGroup(g: GroupDto): KnownGroup {
-  return { id: g.id, name: g.name, ...(g.label ? { label: g.label } : {}) }
+  return { id: g.id, name: g.name, ...(g.privateName ? { privateName: g.privateName } : {}) }
 }
 
 /** Groupe connu de l'appareil, avec son lien et la personne choisie dedans. */
@@ -91,7 +85,7 @@ export const useSessionStore = defineStore('session', () => {
       .sort((a, b) => groupDisplayName(a).localeCompare(groupDisplayName(b), 'fr')),
   )
 
-  /** Met à jour le nom et le libellé d'un groupe d'après la réponse de l'API. */
+  /** Met à jour les noms d'un groupe d'après la réponse de l'API. */
   function remember(groupToken: string, g: GroupDto) {
     knownGroups.value = { ...knownGroups.value, [groupToken]: toKnownGroup(g) }
   }
@@ -124,10 +118,7 @@ export const useSessionStore = defineStore('session', () => {
   /** Ouvre un lien de groupe (écran « Qui es-tu ? ») sans encore choisir de personne. */
   async function openGroup(groupToken: string): Promise<GroupDto> {
     // Le jeton est dans l'adresse : la session en cours n'est remplacée qu'en cas de succès.
-    // On se présente comme la personne choisie dans CE groupe, pour recevoir son libellé privé.
-    const loaded = await api<GroupDto>(`/groups/${encodeURIComponent(groupToken)}`, {
-      headers: { [MEMBER_ID_HEADER]: memberIds.value[groupToken] ?? '' },
-    })
+    const loaded = await api<GroupDto>(`/groups/${encodeURIComponent(groupToken)}`)
     if (token.value && token.value !== groupToken) previousToken.value = token.value
     token.value = groupToken
     group.value = loaded
@@ -218,9 +209,28 @@ export const useSessionStore = defineStore('session', () => {
   /** Renomme le groupe courant, pour tout le monde. */
   const renameGroup = (name: string) => updateGroup('/groups/current', 'PATCH', { name })
 
-  /** Libellé privé du groupe courant, vu par la personne courante seulement ; `null` l'enlève. */
-  const setGroupLabel = (label: string | null) =>
-    updateGroup('/groups/current/label', 'PUT', { label })
+  /** Nom privé du groupe courant, pour toutes ses personnes ; `null` l'enlève. */
+  const setPrivateName = (privateName: string | null) =>
+    updateGroup('/groups/current/private-name', 'PUT', { privateName })
+
+  /**
+   * Relit les noms des autres groupes de l'appareil : une autre personne a pu
+   * les changer. Un échec (hors ligne, lien changé) garde les noms connus.
+   */
+  async function refreshOtherGroups(): Promise<void> {
+    await Promise.all(
+      otherGroups.value.map(async (g) => {
+        try {
+          const loaded = await api<GroupDto>(`/groups/${encodeURIComponent(g.token)}`)
+          if (loaded.id !== g.id || !knownGroups.value[g.token]) return
+          remember(g.token, loaded)
+          persist()
+        } catch {
+          // Pas bloquant.
+        }
+      }),
+    )
+  }
 
   /** Nouveau lien pour le groupe courant : l'ancien ne marche plus, nulle part. */
   async function regenerateLink(): Promise<string> {
@@ -246,36 +256,7 @@ export const useSessionStore = defineStore('session', () => {
       throw new Error('Cette personne ne fait pas partie du groupe.')
     }
     memberIds.value = { ...memberIds.value, [token.value]: id }
-    clearLabel()
     persist()
-    void loadLabel()
-  }
-
-  /** Le libellé est propre à une personne : on l'oublie dès qu'elle change. */
-  function clearLabel() {
-    const known = token.value ? knownGroups.value[token.value] : undefined
-    if (token.value && known) {
-      knownGroups.value = {
-        ...knownGroups.value,
-        [token.value]: { id: known.id, name: known.name },
-      }
-    }
-    if (group.value) group.value = { ...group.value, label: null }
-  }
-
-  /** Libellé privé de la personne qui vient d'être choisie. */
-  async function loadLabel() {
-    const current = token.value
-    const person = memberId.value
-    try {
-      const loaded = await api<GroupDto>('/groups/current')
-      if (token.value !== current || memberId.value !== person || !current) return
-      group.value = loaded
-      remember(current, loaded)
-      persist()
-    } catch {
-      // Pas bloquant : le nom public s'affiche, le libellé reviendra à la prochaine ouverture.
-    }
   }
 
   /** « Je ne suis pas dans la liste » : ajoute la personne puis la choisit. */
@@ -296,7 +277,6 @@ export const useSessionStore = defineStore('session', () => {
     const rest = { ...memberIds.value }
     delete rest[token.value]
     memberIds.value = rest
-    clearLabel()
     persist()
   }
 
@@ -342,7 +322,8 @@ export const useSessionStore = defineStore('session', () => {
     createGroup,
     startGroup,
     renameGroup,
-    setGroupLabel,
+    setPrivateName,
+    refreshOtherGroups,
     regenerateLink,
     chooseMember,
     joinAs,

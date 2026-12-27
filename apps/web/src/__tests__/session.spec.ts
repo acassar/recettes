@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api/client'
 import { STORAGE_KEY, useSessionStore } from '@/stores/session'
@@ -54,27 +54,33 @@ describe('session', () => {
     expect(fetch.mock.calls[1]?.[0]).toBe('/api/groups/secret/members')
   })
 
-  it('oublie le libellé privé quand on change de personne', async () => {
-    // Seule Alice (m1) a un libellé pour ce groupe.
-    mockFetch((_url, init) => ({
-      body: {
-        ...group,
-        label: new Headers(init.headers).get('x-member-id') === 'm1' ? 'Chez moi' : null,
-      },
-    }))
+  it('relit les noms des autres groupes de l’appareil', async () => {
+    const club = { id: 'g2', name: 'Club', privateName: 'Les copains', members: [] }
+    mockFetch((url) =>
+      url.includes('/groups/perdu')
+        ? { status: 404, body: { message: 'inconnu' } }
+        : { body: url.includes('/groups/club') ? club : group },
+    )
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ activeToken: 'secret', members: { secret: 'm1' } }),
+      JSON.stringify({
+        activeToken: 'secret',
+        members: { secret: 'm1' },
+        groups: {
+          secret: { id: 'g1', name: 'Maison' },
+          club: { id: 'g2', name: 'Ancien nom' },
+          perdu: { id: 'g3', name: 'Perdu' },
+        },
+      }),
     )
     const session = useSessionStore()
     await session.restore()
-    expect(session.deviceGroups[0]?.label).toBe('Chez moi')
-    session.forgetMember()
-    expect(session.group?.label).toBeNull()
-    session.chooseMember('m2')
-    await vi.waitFor(() => expect(session.deviceGroups[0]?.label).toBeUndefined())
-    session.chooseMember('m1')
-    await vi.waitFor(() => expect(session.group?.label).toBe('Chez moi'))
+    await session.refreshOtherGroups()
+    expect(session.otherGroups.map((g) => [g.name, g.privateName])).toEqual([
+      ['Club', 'Les copains'],
+      ['Perdu', undefined],
+    ])
+    expect(session.group?.name).toBe('Maison')
   })
 
   it('oublie un lien qui n’existe plus', async () => {

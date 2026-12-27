@@ -108,14 +108,13 @@ custom_components/
   ajouté avec le même prénom), on renomme le groupe actuel
   (`PATCH /api/groups/current`, pour tout le monde), on change son lien
   (`POST /api/groups/current/token` : l'ancien lien cesse de marcher partout).
-- **Nom public et libellé privé d'un groupe** : le nom (`groups.name`) est le
-  même pour tous ; chaque personne peut y substituer son libellé
-  (`members.group_label`, `PUT /api/groups/current/label`). L'API ne le renvoie
-  qu'avec le `X-Member-Id` de cette personne (`GroupDto.label`), et tout ce qui
-  est lien (invitation, recette liée, envoi) porte le nom public. L'appareil
-  garde le libellé de chaque groupe ouvert pour l'afficher à l'accueil et dans
-  l'écran Groupes. Il est personnel, pas secret : sans compte, quelqu'un du
-  groupe peut le lire en se faisant passer pour toi.
+- **Nom public et nom privé d'un groupe** : le nom public (`groups.name`) sert à
+  tout ce qui se voit hors du groupe : lien d'invitation, « Qui es-tu ? »,
+  recettes liées. Le nom privé (`groups.private_name`, facultatif, route
+  `/api/groups/current/private-name`) est commun à toutes les personnes du groupe
+  et le remplace dans l'app : accueil, écran Groupes, choix d'un groupe
+  (`groupDisplayName()`). L'appareil retient les noms de ses groupes et les relit
+  avant de proposer un choix.
 - **Agir sur un autre groupe** (partager ou copier une recette) demande son
   lien secret : le front l'envoie dans le corps de la requête
   (`targetToken`), puisqu'il le connaît déjà.
