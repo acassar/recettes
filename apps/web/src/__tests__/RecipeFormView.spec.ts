@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { UNITS } from '@recettes/shared'
 import { routes } from '@/router'
 import RecipeFormView from '@/views/RecipeFormView.vue'
 import { STORAGE_KEY } from '@/stores/session'
@@ -215,6 +216,57 @@ describe('Formulaire de recette', () => {
     expect(sent?.title).toBe('Velouté rapide')
     expect(sent?.ingredients).toHaveLength(2)
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/recettes/r1'))
+    wrapper.unmount()
+  })
+
+  it('propose toutes les unités, même quand une est déjà choisie, et garde les unités libres', async () => {
+    let sent: { ingredients: unknown[] } | undefined
+    const existing = recipe()
+    existing.ingredients[1]!.unit = 'bol'
+    mockGroupFetch((url, init) => {
+      if (url === '/api/ingredients') return { body: catalog }
+      if (init.method === 'PUT') sent = JSON.parse(String(init.body))
+      return { body: existing }
+    })
+    const { wrapper } = await mountView('r1')
+    const unit = (n: number) => wrapper.get(`[aria-label="Unité de l'ingrédient ${n}"]`)
+    const value = (n: number) => (unit(n).element as HTMLSelectElement).value
+    const labels = (n: number) =>
+      unit(n)
+        .findAll('option')
+        .map((o) => o.text())
+
+    expect(value(1)).toBe('kg')
+    expect(labels(1)).toEqual(['Sans unité', ...UNITS, 'Autre…'])
+    // Unité libre d'une recette existante : affichée telle quelle.
+    expect(value(2)).toBe('bol')
+    expect(labels(2)).toContain('bol')
+
+    const chooseOther = async () => {
+      await unit(1)
+        .findAll('option')
+        .find((o) => o.text() === 'Autre…')!
+        .setValue()
+      await flushPromises()
+      expect(unit(1).element.tagName).toBe('INPUT')
+      expect(document.activeElement).toBe(unit(1).element)
+    }
+    // « Autre… » puis rien : l'unité d'avant reste.
+    await chooseOther()
+    await unit(1).trigger('blur')
+    expect(value(1)).toBe('kg')
+    await chooseOther()
+    await unit(1).setValue('poignée ')
+    await unit(1).trigger('blur')
+    expect(unit(1).element.tagName).toBe('SELECT')
+    expect(value(1)).toBe('poignée')
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(sent?.ingredients).toEqual([
+      expect.objectContaining({ unit: 'poignée' }),
+      expect.objectContaining({ unit: 'bol' }),
+    ])
     wrapper.unmount()
   })
 
