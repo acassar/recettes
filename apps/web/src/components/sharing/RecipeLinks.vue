@@ -27,7 +27,7 @@ const otherGroups = computed(
   () => links.value?.groups.filter((g) => g.id !== session.group?.id) ?? [],
 )
 const isLinked = computed(() => otherGroups.value.length > 0)
-/** Noms publics : le libellé privé d'un groupe n'apparaît jamais dans un lien. */
+/** Noms publics : le nom privé d'un groupe ne sort pas de ce groupe. */
 const summary = computed(() => otherGroups.value.map((g) => g.name).join(', '))
 
 async function load() {

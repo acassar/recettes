@@ -5,6 +5,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { UNITS } from '@recettes/shared'
 import { routes } from '@/router'
 import RecipeFormView from '@/views/RecipeFormView.vue'
+// Écran d'arrivée après l'enregistrement : chargé d'avance, sinon son premier import dépasse l'attente.
+import '@/views/RecipeView.vue'
 import { draftKey } from '@/recipes/draft'
 import { group, mockFetch, setReadySession } from './helpers'
 import { catalog, recipe } from './recipes'

@@ -52,7 +52,10 @@ const createdAt = () =>
 
 export const groups = sqliteTable('groups', {
   id: id(),
+  /** Nom public : liens, invitations et tout ce qui se voit hors du groupe. */
   name: text('name').notNull(),
+  /** Nom privé, vu par toutes les personnes du groupe à la place du nom public. */
+  privateName: text('private_name'),
   /** Jeton secret du lien d'invitation `/g/<token>`. Le régénérer coupe l'accès. */
   token: text('token').notNull().unique(),
   createdAt: createdAt(),
@@ -67,8 +70,6 @@ export const members = sqliteTable(
       .references(() => groups.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     color: text('color').notNull(),
-    /** Libellé privé que cette personne donne au groupe, à la place de son nom public. */
-    groupLabel: text('group_label'),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('members_group_name_unique').on(t.groupId, sql`lower(${t.name})`)],

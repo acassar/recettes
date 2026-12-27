@@ -279,7 +279,7 @@ const otherGroupNames = computed(() => {
   if (all.length < 2) return ''
   return all
     .filter((g) => g.id !== session.group?.id)
-    .map((g) => session.displayNameOf(g))
+    .map((g) => g.name)
     .join(', ')
 })
 

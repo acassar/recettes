@@ -23,10 +23,10 @@ export interface MemberDto {
 
 export interface GroupDto {
   id: string
-  /** Nom public, le même pour tout le groupe. */
+  /** Nom public : celui des liens et de tout ce qui se voit hors du groupe. */
   name: string
-  /** Libellé privé de la personne courante (`X-Member-Id`), `null` si elle n'en a pas. */
-  label: string | null
+  /** Nom privé : celui que toutes les personnes du groupe voient dans l'app, s'il y en a un. */
+  privateName: string | null
   members: MemberDto[]
 }
 

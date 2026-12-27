@@ -57,6 +57,13 @@
       "when": 1798394896707,
       "tag": "0007_restricted_shopping_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798398531647,
+      "tag": "0008_group_private_name",
+      "breakpoints": true
     }
   ]
 }

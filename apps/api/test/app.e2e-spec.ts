@@ -128,29 +128,43 @@ describe('API (e2e)', () => {
     expect(opened.body.name).toBe('Le club')
   })
 
-  it('garde le libellé privé d’un groupe pour la personne qui l’a donné', async () => {
+  it('donne au groupe un nom privé, commun à toutes ses personnes', async () => {
     const server = app.getHttpServer()
-    const join = async (name: string) =>
-      (await request(server).post(`/api/groups/${token}/members`).send({ name })).body.id as string
-    const as = (id: string) => ({ 'X-Group-Token': token, 'X-Member-Id': id })
-    const alice = await join('Alice')
-    const david = await join('David')
-    const setLabel = (headers: Record<string, string>, label: string | null) =>
-      request(server).put('/api/groups/current/label').set(headers).send({ label })
+    const ours = { 'X-Group-Token': token }
+    const setPrivateName = (headers: Record<string, string>, privateName: string | null) =>
+      request(server).put('/api/groups/current/private-name').set(headers).send({ privateName })
 
-    await setLabel({ 'X-Member-Id': alice }, 'Chez moi').expect(401)
-    await setLabel({ 'X-Group-Token': token }, 'Chez moi').expect(400)
-    const labelled = await setLabel(as(alice), ' Chez moi ').expect(200)
-    expect(labelled.body).toMatchObject({ name: 'Maison', label: 'Chez moi' })
+    await setPrivateName({}, 'Nou').expect(401)
+    const named = await setPrivateName(ours, ' Nou ').expect(200)
+    expect(named.body).toMatchObject({ name: 'Maison', privateName: 'Nou' })
+    // Une autre personne, sur un autre appareil, voit le même nom.
+    const opened = await request(server).get(`/api/groups/${token}`).expect(200)
+    expect(opened.body).toMatchObject({ name: 'Maison', privateName: 'Nou' })
 
-    const seenByDavid = await request(server).get('/api/groups/current').set(as(david))
-    expect(seenByDavid.body.label).toBeNull()
-    expect(JSON.stringify(seenByDavid.body)).not.toContain('Chez moi')
-    const opened = await request(server).get(`/api/groups/${token}`).set('X-Member-Id', alice)
-    expect(opened.body.label).toBe('Chez moi')
+    const cleared = await setPrivateName(ours, '  ').expect(200)
+    expect(cleared.body.privateName).toBeNull()
+  })
 
-    const cleared = await setLabel(as(alice), '  ').expect(200)
-    expect(cleared.body.label).toBeNull()
+  it('ne montre pas le nom privé d’un groupe aux autres groupes', async () => {
+    const server = app.getHttpServer()
+    const db = app.get<Db>(DB)
+    const groupsService = new GroupsService(db)
+    const nous = groupsService.getByToken(token)
+    groupsService.setPrivateName(nous, 'Nou')
+    const club = groupsService.createGroup('Club')
+    const recipe = db
+      .insert(recipes)
+      .values({ title: 'Gratin', ownerGroupId: nous.id })
+      .returning()
+      .get()
+    db.insert(recipeGroups)
+      .values([nous, club].map((g) => ({ recipeId: recipe.id, groupId: g.id })))
+      .run()
+    for (const path of [`/api/recipes/${recipe.id}`, `/api/recipes/${recipe.id}/links`]) {
+      const seen = await request(server).get(path).set('X-Group-Token', club.token).expect(200)
+      expect(JSON.stringify(seen.body)).toContain('Maison')
+      expect(JSON.stringify(seen.body)).not.toContain('Nou')
+    }
   })
 
   it('donne à une recette liée un nom propre au groupe', async () => {

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { memberNameSchema } from '@recettes/shared'
 import { ApiError } from '@/api/client'
 import MemberAvatar from '@/components/MemberAvatar.vue'
-import { useSessionStore } from '@/stores/session'
+import { groupDisplayName, useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ token: string }>()
 
@@ -113,7 +113,7 @@ async function join() {
     </template>
 
     <button v-if="session.returnGroup" type="button" class="who__back" @click="goBack">
-      Revenir à « {{ session.returnGroup.name }} »
+      Revenir à « {{ groupDisplayName(session.returnGroup) }} »
     </button>
 
     <p class="muted who__footer">

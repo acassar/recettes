@@ -106,6 +106,7 @@ const cravings = computed(() => {
 
 onMounted(async () => {
   void recipes.load()
+  void session.refreshGroups()
   try {
     ingredients.value = await api<IngredientDto[]>('/ingredients')
   } catch {

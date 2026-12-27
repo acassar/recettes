@@ -26,16 +26,16 @@ export const groupNameSchema = z
 export const groupNameInputSchema = z.object({ name: groupNameSchema })
 export type GroupNameInput = z.infer<typeof groupNameInputSchema>
 
-/** Libellé privé d'un groupe, pour la personne courante ; vide : on revient au nom public. */
-export const groupLabelInputSchema = z.object({
-  label: z
+/** Nom privé d'un groupe, commun à ses membres ; vide : on revient au nom public. */
+export const groupPrivateNameInputSchema = z.object({
+  privateName: z
     .string()
     .trim()
-    .max(60, 'Le libellé est trop long (60 caractères au plus)')
+    .max(60, 'Le nom est trop long (60 caractères au plus)')
     .nullable()
     .transform((v) => v || null),
 })
-export type GroupLabelInput = z.infer<typeof groupLabelInputSchema>
+export type GroupPrivateNameInput = z.infer<typeof groupPrivateNameInputSchema>
 
 /**
  * Premier groupe, créé depuis l'accueil sans lien : nom du groupe et prénom de

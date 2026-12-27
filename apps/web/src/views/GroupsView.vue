@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { groupLabelInputSchema, groupNameSchema } from '@recettes/shared'
+import { groupPrivateNameInputSchema, groupNameSchema } from '@recettes/shared'
 import AppIcon from '@/components/AppIcon.vue'
 import { groupDisplayName, useSessionStore, type DeviceGroup } from '@/stores/session'
 
 const session = useSessionStore()
 const router = useRouter()
+
+onMounted(() => session.refreshGroups())
 
 /** Message court après une action (« Lien copié »…), lu par les lecteurs d'écran. */
 const notice = ref<string | null>(null)
@@ -19,9 +21,9 @@ const createError = ref<string | null>(null)
 
 const confirmingNewLink = ref(false)
 
-const labelling = ref(false)
-const label = ref('')
-const labelError = ref<string | null>(null)
+const namingPrivately = ref(false)
+const privateName = ref('')
+const privateNameError = ref<string | null>(null)
 
 const renaming = ref(false)
 const renamedTo = ref('')
@@ -64,7 +66,7 @@ async function open(g: DeviceGroup) {
   if (g.token === session.token) return
   busy.value = true
   renaming.value = false
-  labelling.value = false
+  namingPrivately.value = false
   try {
     const ready = await session.switchGroup(g.token)
     await router.push(ready ? { name: 'home' } : { name: 'who', params: { token: g.token } })
@@ -121,31 +123,31 @@ async function rename() {
   }
 }
 
-function startLabel(g: DeviceGroup) {
-  label.value = g.label ?? ''
-  labelError.value = null
+function startPrivateName() {
+  privateName.value = session.group?.privateName ?? ''
+  privateNameError.value = null
   confirmingNewLink.value = false
-  labelling.value = true
+  namingPrivately.value = true
 }
 
-async function saveLabel() {
-  labelError.value = null
-  const parsed = groupLabelInputSchema.safeParse({ label: label.value })
+async function savePrivateName() {
+  privateNameError.value = null
+  const parsed = groupPrivateNameInputSchema.safeParse({ privateName: privateName.value })
   if (!parsed.success) {
-    labelError.value = parsed.error.issues[0]?.message ?? 'Libellé invalide'
+    privateNameError.value = parsed.error.issues[0]?.message ?? 'Nom invalide'
     return
   }
   busy.value = true
   try {
-    const updated = await session.setGroupLabel(parsed.data.label)
-    labelling.value = false
+    const updated = await session.setPrivateName(parsed.data.privateName)
+    namingPrivately.value = false
     say(
-      updated.label
-        ? `Pour toi, ce groupe s’appelle « ${updated.label} ».`
-        : `Libellé privé enlevé : tu vois le nom public « ${updated.name} ».`,
+      updated.privateName
+        ? `Entre vous, ce groupe s’appelle « ${updated.privateName} ».`
+        : `Nom privé enlevé : vous voyez le nom public « ${updated.name} ».`,
     )
   } catch (e) {
-    labelError.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
+    privateNameError.value = e instanceof Error ? e.message : 'Une erreur est survenue.'
   } finally {
     busy.value = false
   }
@@ -196,8 +198,8 @@ async function regenerate() {
         >
           <span class="groups__name-wrap">
             <span class="groups__name">{{ groupDisplayName(g) }}</span>
-            <span v-if="g.label" class="groups__meta groups__public">
-              Libellé privé · nom public : {{ g.name }}
+            <span v-if="g.privateName" class="groups__meta groups__public">
+              Nom public, pour les liens : {{ g.name }}
             </span>
             <span
               v-if="g.token === session.token && session.group"
@@ -238,31 +240,33 @@ async function regenerate() {
           </div>
         </form>
         <form
-          v-else-if="g.token === session.token && labelling"
+          v-else-if="g.token === session.token && namingPrivately"
           class="groups__rename"
           novalidate
-          @submit.prevent="saveLabel"
+          @submit.prevent="savePrivateName"
         >
-          <label for="group-label" class="groups__label">Ton libellé privé</label>
+          <label for="group-private-name" class="groups__label">Nom privé du groupe</label>
           <input
-            id="group-label"
-            v-model="label"
+            id="group-private-name"
+            v-model="privateName"
             v-focus
             class="field"
             autocomplete="off"
             :placeholder="g.name"
-            :aria-invalid="labelError ? 'true' : undefined"
-            aria-describedby="group-label-error group-label-hint"
+            :aria-invalid="privateNameError ? 'true' : undefined"
+            aria-describedby="group-private-name-error group-private-name-hint"
           />
-          <p v-if="labelError" id="group-label-error" class="error" role="alert">
-            {{ labelError }}
+          <p v-if="privateNameError" id="group-private-name-error" class="error" role="alert">
+            {{ privateNameError }}
           </p>
-          <p id="group-label-hint" class="muted groups__hint">
-            Il remplace le nom du groupe pour toi seulement (n’y mets rien de secret). Laisse vide
-            pour revoir le nom public.
+          <p id="group-private-name-hint" class="muted groups__hint">
+            Toutes les personnes du groupe le voient dans l’app. Les liens gardent le nom public.
+            Laisse vide pour l’enlever.
           </p>
           <div class="groups__actions">
-            <button type="button" class="groups__action" @click="labelling = false">Annuler</button>
+            <button type="button" class="groups__action" @click="namingPrivately = false">
+              Annuler
+            </button>
             <button type="submit" class="btn" :disabled="busy">Enregistrer</button>
           </div>
         </form>
@@ -279,12 +283,12 @@ async function regenerate() {
             Renommer
           </button>
           <button
-            v-if="g.token === session.token && session.memberId && !confirmingNewLink"
+            v-if="g.token === session.token && !confirmingNewLink"
             type="button"
             class="groups__action"
-            @click="startLabel(g)"
+            @click="startPrivateName"
           >
-            Libellé privé
+            Nom privé
           </button>
           <button
             v-if="g.token === session.token && !confirmingNewLink"
