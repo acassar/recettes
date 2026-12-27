@@ -47,50 +47,78 @@ export function readDraft(groupId: string): RecipeDraft | null {
   }
 }
 
-/** `null` efface le brouillon. */
-export function writeDraft(groupId: string, draft: RecipeDraft | null): void {
+/**
+ * `null` efface le brouillon. Renvoie `false` si rien n'a pu être gardé
+ * (stockage plein ou bloqué) : l'ancienne version est alors retirée.
+ */
+export function writeDraft(groupId: string, draft: RecipeDraft | null): boolean {
   try {
     if (draft) localStorage.setItem(draftKey(groupId), JSON.stringify(draft))
     else localStorage.removeItem(draftKey(groupId))
+    return true
   } catch {
-    // Stockage plein ou bloqué : la saisie reste à l'écran, sans brouillon.
+    if (draft) writeDraft(groupId, null)
+    return false
   }
 }
 
 const STORE = 'photos'
 
-/** Lance une opération sur les photos de brouillon ; `null` si IndexedDB est indisponible. */
+/** Lance une opération sur les photos de brouillon ; échoue si IndexedDB est indisponible. */
 async function withPhotos<T>(
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore) => IDBRequest,
-): Promise<T | null> {
+): Promise<T> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('recettes.brouillon', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE)
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
   try {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('recettes.brouillon', 1)
-      request.onupgradeneeded = () => request.result.createObjectStore(STORE)
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => reject(request.error)
+    return await new Promise<T>((resolve, reject) => {
+      const transaction = db.transaction(STORE, mode)
+      const request = run(transaction.objectStore(STORE))
+      transaction.oncomplete = () => resolve(request.result)
+      transaction.onabort = () => reject(transaction.error)
     })
-    try {
-      return await new Promise<T>((resolve, reject) => {
-        const transaction = db.transaction(STORE, mode)
-        const request = run(transaction.objectStore(STORE))
-        transaction.oncomplete = () => resolve(request.result)
-        transaction.onabort = () => reject(transaction.error)
-      })
-    } finally {
-      db.close()
-    }
+  } finally {
+    db.close()
+  }
+}
+
+export async function readDraftPhoto(groupId: string): Promise<File | null> {
+  try {
+    return (await withPhotos<File | undefined>('readonly', (s) => s.get(groupId))) ?? null
   } catch {
     return null
   }
 }
 
-export async function readDraftPhoto(groupId: string): Promise<File | null> {
-  return (await withPhotos<File | undefined>('readonly', (s) => s.get(groupId))) ?? null
+/** Comme `writeDraft`, pour la photo. */
+export async function writeDraftPhoto(groupId: string, photo: File | null): Promise<boolean> {
+  try {
+    await withPhotos('readwrite', (s) => (photo ? s.put(photo, groupId) : s.delete(groupId)))
+    return true
+  } catch {
+    if (photo) await writeDraftPhoto(groupId, null)
+    return false
+  }
 }
 
-/** `null` efface la photo. */
-export async function writeDraftPhoto(groupId: string, photo: File | null): Promise<void> {
-  await withPhotos('readwrite', (s) => (photo ? s.put(photo, groupId) : s.delete(groupId)))
+/** Enregistrements en cours, par groupe : on peut quitter le formulaire avant la réponse. */
+const pendingSaves = new Map<string, Promise<void>>()
+
+/** Signale que le brouillon est en cours d'enregistrement ; renvoie de quoi signaler la fin. */
+export function startDraftSave(groupId: string): () => void {
+  let finish = () => {}
+  const pending = new Promise<void>((resolve) => (finish = resolve))
+  pendingSaves.set(groupId, pending)
+  return () => {
+    if (pendingSaves.get(groupId) === pending) pendingSaves.delete(groupId)
+    finish()
+  }
 }
+
+/** À attendre avant de reprendre un brouillon, pour ne pas créer deux fois la même recette. */
+export const draftSaveSettled = (groupId: string) => pendingSaves.get(groupId) ?? Promise.resolve()

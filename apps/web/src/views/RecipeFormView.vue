@@ -24,8 +24,10 @@ import IngredientPicker from '@/components/IngredientPicker.vue'
 import ReplaceableIngredient from '@/components/ReplaceableIngredient.vue'
 import { isSeasonalProduce } from '@/recipes/format'
 import {
+  draftSaveSettled,
   readDraft,
   readDraftPhoto,
+  startDraftSave,
   writeDraft,
   writeDraftPhoto,
   type RecipeDraft,
@@ -157,13 +159,23 @@ const isBlank = computed(() => snapshotJson.value === blankJson && !newPhoto.val
 /** Groupe dont on tient le brouillon ; `null` tant qu'il n'est pas repris, ou en modification. */
 const draftGroupId = ref<string | null>(null)
 const confirmingClear = ref(false)
+/** Faux si l'appareil a refusé la dernière écriture (stockage plein ou bloqué). */
+const textKept = ref(true)
+const photoKept = ref(true)
+const draftStatus = computed(() => {
+  if (!textKept.value) return "Cet appareil n'a pas pu garder ton brouillon."
+  if (!photoKept.value) return 'Brouillon gardé sur cet appareil, sauf la photo.'
+  return 'Brouillon gardé sur cet appareil.'
+})
 
 watch(snapshotJson, (json) => {
   if (!draftGroupId.value) return
-  writeDraft(draftGroupId.value, json === blankJson ? null : snapshot.value)
+  textKept.value = writeDraft(draftGroupId.value, json === blankJson ? null : snapshot.value)
 })
-watch(newPhoto, (photo) => {
-  if (draftGroupId.value) void writeDraftPhoto(draftGroupId.value, photo)
+watch(newPhoto, async (photo) => {
+  if (!draftGroupId.value) return
+  const kept = await writeDraftPhoto(draftGroupId.value, photo)
+  if (newPhoto.value === photo) photoKept.value = kept || !photo
 })
 
 function restoreDraft(draft: RecipeDraft) {
@@ -195,11 +207,10 @@ function restoreDraft(draft: RecipeDraft) {
 }
 
 /** La recette est enregistrée : son brouillon ne doit plus revenir. */
-function dropDraft() {
-  if (!draftGroupId.value) return
-  writeDraft(draftGroupId.value, null)
-  void writeDraftPhoto(draftGroupId.value, null)
-  draftGroupId.value = null
+async function dropDraft(groupId: string) {
+  if (draftGroupId.value === groupId) draftGroupId.value = null
+  writeDraft(groupId, null)
+  await writeDraftPhoto(groupId, null)
 }
 
 /** « Tout effacer » : formulaire vide ; le brouillon suit. */
@@ -228,7 +239,7 @@ watch(
       const [ingredients, recipe, draftPhoto] = await Promise.all([
         api<IngredientDto[]>('/ingredients'),
         id ? api<RecipeDto>(`/recipes/${encodeURIComponent(id)}`) : null,
-        groupId ? readDraftPhoto(groupId) : null,
+        groupId ? draftSaveSettled(groupId).then(() => readDraftPhoto(groupId)) : null,
       ])
       if (id !== props.id) return
       catalog.value = ingredients
@@ -563,9 +574,13 @@ async function save() {
     return
   }
   saving.value = true
+  // On peut changer d'écran pendant l'envoi : seul le brouillon envoyé sera effacé.
+  const savedDraft = draftGroupId.value
+  const draftSettled = savedDraft ? startDraftSave(savedDraft) : null
   const photo = newPhoto.value ? await shrinkPhoto(newPhoto.value) : null
   if (photo && photo.size > MAX_PHOTO_BYTES) {
     saving.value = false
+    draftSettled?.()
     await showError('Cette photo est trop lourde (15 Mo au plus).')
     return
   }
@@ -575,7 +590,8 @@ async function save() {
       method: isEdit.value ? 'PUT' : 'POST',
       body: JSON.stringify(input),
     })
-    dropDraft()
+    if (savedDraft) await dropDraft(savedDraft)
+    draftSettled?.()
     if (photo) {
       const form = new FormData()
       form.append('photo', photo, 'photo.jpg')
@@ -594,6 +610,7 @@ async function save() {
       await showError(message)
     }
   } finally {
+    draftSettled?.()
     saving.value = false
   }
 }
@@ -644,7 +661,7 @@ function cancel() {
           <button type="button" class="btn btn--danger" @click="clearAll">Effacer</button>
         </template>
         <template v-else>
-          <p class="muted">Brouillon gardé sur cet appareil.</p>
+          <p class="muted">{{ draftStatus }}</p>
           <button
             type="button"
             class="btn btn--ghost"

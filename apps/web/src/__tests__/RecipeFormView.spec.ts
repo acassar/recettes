@@ -339,6 +339,64 @@ describe('Formulaire de recette', () => {
       wrapper.unmount()
     })
 
+    /** Faux serveur dont les écritures (POST, PUT) attendent `answer()`. */
+    function slowSaves() {
+      let answer = () => {}
+      const answered = new Promise<void>((resolve) => (answer = resolve))
+      const immediate = mockGroupFetch((url) =>
+        url === '/api/ingredients' ? { body: catalog } : { body: recipe() },
+      )
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+        if (init.method === 'POST' || init.method === 'PUT') await answered
+        return immediate(url, init)
+      })
+      return answer
+    }
+
+    it('ne repropose pas une recette dont l’enregistrement est en cours', async () => {
+      const answer = slowSaves()
+      const first = await startDraft()
+      await first.get('form').trigger('submit')
+      await flushPromises()
+      first.unmount()
+
+      const { wrapper } = await mountView()
+      expect(wrapper.find('form').exists()).toBe(false)
+      answer()
+      await vi.waitFor(() => expect(wrapper.find('form').exists()).toBe(true))
+      expect((titleOf(wrapper).element as HTMLInputElement).value).toBe('')
+      expect(stored()).toBeNull()
+      wrapper.unmount()
+    })
+
+    it('garde le brouillon quand c’est une autre recette qui s’enregistre', async () => {
+      const answer = slowSaves()
+      ;(await startDraft()).unmount()
+      const { wrapper } = await mountView('r1')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      await wrapper.setProps({ id: undefined })
+      await flushPromises()
+      expect((titleOf(wrapper).element as HTMLInputElement).value).toBe('Cookies')
+      answer()
+      await flushPromises()
+      expect(stored()).toContain('Cookies')
+      wrapper.unmount()
+    })
+
+    it('prévient si l’appareil ne peut pas garder le brouillon', async () => {
+      mockGroupFetch(() => ({ body: catalog }))
+      const wrapper = await startDraft()
+      const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('plein', 'QuotaExceededError')
+      })
+      await titleOf(wrapper).setValue('Cookies au chocolat')
+      expect(wrapper.text()).toContain("Cet appareil n'a pas pu garder ton brouillon.")
+      expect(stored()).toBeNull()
+      full.mockRestore()
+      wrapper.unmount()
+    })
+
     it('efface tout après confirmation', async () => {
       mockGroupFetch(() => ({ body: catalog }))
       const wrapper = await startDraft()
