@@ -141,13 +141,14 @@ describe('Suivi d’une recette', () => {
     const post = calls.find((c) => c.init?.method === 'POST')!
     expect(post.url).toBe('/api/recipes/r1/notes')
     expect(JSON.parse(post.init!.body as string)).toEqual({ text: 'Avec du cumin.' })
-    expect(router.currentRoute.value.name).toBe('recipe')
-    expect(localStorage.getItem(FOLLOW_KEY)).toBe('{}')
+    // L'écran de la fiche se charge à la demande : la navigation peut tarder.
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('recipe'))
+    await vi.waitFor(() => expect(localStorage.getItem(FOLLOW_KEY)).toBe('{}'))
   })
 
   it('renvoie à la fiche une recette sans étapes', async () => {
     const { router } = await mountView(undefined, { steps: [] })
-    expect(router.currentRoute.value.name).toBe('recipe')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('recipe'))
   })
 
   it('montre un minuteur en marche dans le reste de l’app', async () => {
