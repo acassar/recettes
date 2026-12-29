@@ -36,6 +36,9 @@ describe('icône d’ingrédient', () => {
     ['texte', 'Bonjour'],
     ['svg imbriqué', '<svg/>'],
     ['attribut en double', '<path d="M0 0" d="M1 1"/>'],
+    ['espace insécable entre attributs', '<path\u00a0d="M0 0"/>'],
+    ['espace insécable entre balises', '\u00a0<path d="M0 0"/>'],
+    ['espace insécable dans une valeur', '<path d="M0\u00a00"/>'],
     ['balise non fermée', '<g>'],
     ['balises croisées', '<g><path d="M0 0"></g></path>'],
   ])('refuse : %s', (_, content) => {

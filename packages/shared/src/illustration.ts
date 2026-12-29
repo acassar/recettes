@@ -20,8 +20,9 @@ const ATTRIBUTES = new Set(
 const ROOT_ATTRIBUTES = new Set(['xmlns', 'viewBox', 'width', 'height', 'fill'])
 
 /** Nombres, tracés, couleurs (`#5C9A55`, `none`) et transformations. */
-const SAFE_VALUE = /^[\w\s#.,()+%-]*$/
-const TAG = /<(\/?)([a-zA-Z]+)((?:\s+[a-zA-Z][\w:-]*="[^"<&]*")*)\s*(\/?)>/y
+const SAFE_VALUE = /^[\w \t\r\n#.,()+%-]*$/
+// Espaces du XML seulement : `\s` accepterait l'espace insécable, illisible pour un navigateur.
+const TAG = /<(\/?)([a-zA-Z]+)((?:[ \t\r\n]+[a-zA-Z][\w:-]*="[^"<&]*")*)[ \t\r\n]*(\/?)>/y
 const ATTRIBUTE = /([a-zA-Z][\w:-]*)="([^"]*)"/g
 
 /** Raison du refus d'une icône, ou `null` si elle est acceptée. */
@@ -37,7 +38,7 @@ export function illustrationError(svg: string): string | null {
     const match = TAG.exec(svg)
     if (!match) return 'SVG illisible : seules des balises de tracé sont acceptées, sans texte'
     position = TAG.lastIndex
-    while (/\s/.test(svg.charAt(position))) position++
+    while (/[ \t\r\n]/.test(svg.charAt(position))) position++
     const [, closing, tag = '', attributes = '', selfClosing] = match
 
     if (closing) {
