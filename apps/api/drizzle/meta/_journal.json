@@ -71,6 +71,13 @@
       "when": 1798540988294,
       "tag": "0009_ingredient_illustration",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798541766741,
+      "tag": "0010_starter_illustrations",
+      "breakpoints": true
     }
   ]
 }

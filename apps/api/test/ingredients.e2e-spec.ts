@@ -76,7 +76,7 @@ describe('Catalogue (e2e)', () => {
       category: 'legume',
       diet: 'vegetarien',
       seasonMonths: [5, 6],
-      hasIllustration: false,
+      hasIllustration: true,
     })
     const recipe = await http().get(`/api/recipes/${recipeId}`).set(headers).expect(200)
     expect(recipe.body).toMatchObject({ diet: 'vegetarien', seasonMonths: [5, 6] })
@@ -187,14 +187,18 @@ describe('Catalogue (e2e)', () => {
     const put = (id: string, svg: unknown) => http().put(url(id)).set(headers).send({ svg })
 
     it('repère les ingrédients sans icône, en pose une, la remplace et la retire', async () => {
+      // Le catalogue arrive avec ses dessins de départ : on retire celui-ci.
+      await http()
+        .delete(url((await find('Navet')).id))
+        .set(headers)
+        .expect(204)
       const navet = await find('Navet')
-      expect(navet.hasIllustration).toBe(false)
+      expect((await list()).filter((i) => !i.hasIllustration)).toEqual([navet])
       await http().get(url(navet.id)).set(headers).expect(404)
 
       const res = await put(navet.id, `${SVG}\n`).expect(200)
       expect(res.body).toEqual({ ...navet, hasIllustration: true })
-      const missing = (await list()).filter((i) => !i.hasIllustration)
-      expect(missing).toHaveLength((await list()).length - 1)
+      expect((await list()).every((i) => i.hasIllustration)).toBe(true)
       expect((await http().get(url(navet.id)).set(headers).expect(200)).body).toEqual({ svg: SVG })
 
       const other = SVG.replace('#E8833A', '#5C9A55')
@@ -215,10 +219,11 @@ describe('Catalogue (e2e)', () => {
 
     it('refuse un SVG hors format, un ingrédient inconnu et un appel sans jeton', async () => {
       const navet = await find('Navet')
+      const before = (await http().get(url(navet.id)).set(headers).expect(200)).body
       const refused = await put(navet.id, SVG.replace('<circle', '<script/><circle')).expect(400)
       expect(JSON.stringify(refused.body)).toContain('Balise refusée')
       await put(navet.id, undefined).expect(400)
-      expect((await find('Navet')).hasIllustration).toBe(false)
+      expect((await http().get(url(navet.id)).set(headers)).body).toEqual(before)
       await put('inconnu', SVG).expect(404)
       await http().delete(url('inconnu')).set(headers).expect(404)
       await http().get(url(navet.id)).expect(401)

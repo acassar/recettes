@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common'
 import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import {
+  findCatalogIngredient,
   isSeasonalMask,
   maskToMonths,
   recipeDiet,
@@ -392,6 +393,15 @@ export class RecipesService {
         const s = substitutes.get(id)
         return s ? [s] : []
       })
+    // Nom libre (« gousses d'ail ») : le dessin de l'ingrédient qu'il désigne (Ail).
+    const drawn = lines.some((l) => !l.ingredient)
+      ? this.db
+          .select({ name: ingredients.name, illustration: ingredients.illustration })
+          .from(ingredients)
+          .where(isNotNull(ingredients.illustration))
+          .all()
+      : []
+    const drawingFor = (name: string) => findCatalogIngredient(name, drawn)?.illustration ?? null
     const required = lines.filter((l) => !l.line.optional)
     const seasonMask = recipeSeasonMask(
       required.map(({ line, ingredient }) => ({
@@ -427,6 +437,7 @@ export class RecipesService {
         note: line.note,
         section: line.section,
         optional: line.optional,
+        illustration: ingredient ? ingredient.illustration : drawingFor(line.name ?? ''),
         replaceable: line.replaceable,
         substitutes: substitutesOf(line.substituteIds).map((s) => ({
           ingredientId: s.id,

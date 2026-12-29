@@ -206,7 +206,12 @@ Règles importantes :
   `packages/shared/src/illustration.ts` : `viewBox="0 0 64 64"`, 4 096
   caractères au plus, tracés simples seulement (ni script, style, image, lien,
   dégradé, texte ou métadonnées). À afficher dans une balise `<img>` (URI de
-  données), jamais injecté dans la page.
+  données), jamais injecté dans la page. Le catalogue de départ a déjà les
+  siennes (`apps/api/src/db/starter-art.ts`), posées une seule fois au démarrage
+  (`seeded_ingredients.illustrated`) : une icône remplacée ou retirée ne revient
+  pas. Une ligne de recette hors catalogue emprunte l'icône de l'ingrédient
+  qu'elle désigne (« gousses d'ail » → Ail) ; à défaut, l'écran montre le dessin
+  du rayon (`apps/web/src/recipes/categoryArt.ts`).
 - **Favoris par personne.** Le cœur de la fiche (`PUT` / `DELETE
 /api/recipes/:id/favorite`) ajoute ou retire la recette des favoris de la
   personne courante (`X-Member-Id`, obligatoire). La fiche et les résumés
@@ -248,6 +253,15 @@ recette), plus groupes et courses. Couleurs et typo reprises dans
   l'appareil, un par groupe (`apps/web/src/recipes/draft.ts` : texte dans
   `localStorage`, photo dans IndexedDB), jusqu'à l'enregistrement ou « Tout
   effacer ». La modification d'une recette existante n'a pas de brouillon.
+- **Suivre une recette** (`/recettes/:id/suivre`, `FollowRecipeView`) : sortir
+  les ingrédients, une étape à la fois, puis une note pour le groupe. Une
+  colonne sur téléphone, ingrédients à droite dès 900 px, liste des étapes à
+  gauche dès 1200 px. Rien à saisir en plus : `packages/shared/src/follow.ts`
+  repère dans le texte de l'étape les ingrédients de la recette (fautes de
+  frappe, noms incomplets, familles comme « le fromage ») et les durées, qui
+  deviennent des minuteurs (la plus courte pour « 20 à 25 min »). L'avancée
+  reste 24 h sur l'appareil (`stores/follow.ts`, `localStorage`). L'écran reste
+  allumé pendant le suivi ; un minuteur ne sonne que si l'app est ouverte.
 - **Confirmations** : `useConfirm()` pose la question avant une suppression et
   `ConfirmDialog` (dans `App.vue`) l'affiche ; pas de `window.confirm`.
 

@@ -98,6 +98,8 @@ export const ingredients = sqliteTable(
  */
 export const seededIngredients = sqliteTable('seeded_ingredients', {
   name: text('name').primaryKey(),
+  /** Son dessin de départ a été posé une fois : retiré depuis, il ne revient pas. */
+  illustrated: integer('illustrated', { mode: 'boolean' }).notNull().default(false),
 })
 
 export const recipes = sqliteTable(

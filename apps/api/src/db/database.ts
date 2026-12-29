@@ -3,8 +3,10 @@ import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { and, eq, isNull } from 'drizzle-orm'
 import { INGREDIENT_CATALOG } from '@recettes/shared'
 import * as schema from './schema.js'
+import { STARTER_ART } from './starter-art.js'
 
 export type Db = BetterSQLite3Database<typeof schema> & { $client: Database.Database }
 
@@ -51,10 +53,40 @@ export function seedIngredientCatalog(db: Db): number {
   })
 }
 
+/**
+ * Pose les dessins de départ, une seule fois par ingrédient et jamais par-dessus
+ * un dessin existant : ceux ajoutés ou retirés par l'API sont respectés.
+ */
+export function seedIllustrations(db: Db): number {
+  return db.transaction((tx) => {
+    const waiting = tx
+      .select()
+      .from(schema.seededIngredients)
+      .where(eq(schema.seededIngredients.illustrated, false))
+      .all()
+    let drawn = 0
+    for (const { name } of waiting) {
+      const illustration = STARTER_ART[name]
+      if (!illustration) continue
+      drawn += tx
+        .update(schema.ingredients)
+        .set({ illustration })
+        .where(and(eq(schema.ingredients.name, name), isNull(schema.ingredients.illustration)))
+        .run().changes
+      tx.update(schema.seededIngredients)
+        .set({ illustrated: true })
+        .where(eq(schema.seededIngredients.name, name))
+        .run()
+    }
+    return drawn
+  })
+}
+
 /** Base prête à l'emploi : migrée et catalogue d'ingrédients à jour. */
 export function openReadyDatabase(file: string): Db {
   const db = openDatabase(file)
   runMigrations(db)
   seedIngredientCatalog(db)
+  seedIllustrations(db)
   return db
 }

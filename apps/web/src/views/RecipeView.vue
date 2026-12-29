@@ -7,9 +7,7 @@ import {
   DIFFICULTY_LABELS,
   PRODUCE_CATEGORIES,
   currentMonth,
-  formatAmount,
   recipeNoteInputSchema,
-  scaleForServings,
   type IngredientDto,
   type RecipeDto,
   type RecipeIngredientDto,
@@ -24,11 +22,14 @@ import RecipeLinks from '@/components/sharing/RecipeLinks.vue'
 import SendRecipePanel from '@/components/sharing/SendRecipePanel.vue'
 import { useHoldUpdate } from '@/pwa/update'
 import { useConfirm } from '@/composables/useConfirm'
+import { useFollowStore } from '@/stores/follow'
 import { useRecipesStore } from '@/stores/recipes'
 import { useSessionStore } from '@/stores/session'
 import {
   anySeasonalLabel,
   formatMinutes,
+  formatQuantity,
+  ingredientSections,
   isSeasonalNow,
   isSeasonalProduce,
   seasonRanges,
@@ -113,16 +114,7 @@ const times = computed(() => {
   return list
 })
 
-/** Ingrédients regroupés par sous-partie (« Pour la pâte »…), dans l'ordre de saisie. */
-const sections = computed(() => {
-  const groups: { title: string | null; items: RecipeIngredientDto[] }[] = []
-  for (const item of recipe.value?.ingredients ?? []) {
-    const last = groups.at(-1)
-    if (last && last.title === item.section) last.items.push(item)
-    else groups.push({ title: item.section, items: [item] })
-  }
-  return groups
-})
+const sections = computed(() => ingredientSections(recipe.value?.ingredients ?? []))
 
 const month = currentMonth()
 const lower = (name: string) => name.toLocaleLowerCase('fr')
@@ -185,10 +177,25 @@ function replacement(item: RecipeIngredientDto): { swap: boolean; text: string }
 
 const hasSeasonalNow = computed(() => recipe.value?.ingredients.some((i) => isSeasonalNow(i)))
 
-function quantity(item: RecipeIngredientDto): string {
-  if (item.quantity === null) return item.unit ?? ''
-  const q = formatAmount(scaleForServings(item.quantity, recipe.value!.servings, servings.value))
-  return item.unit ? `${q} ${item.unit}` : q
+const quantity = (item: RecipeIngredientDto) =>
+  formatQuantity(item, recipe.value!.servings, servings.value)
+
+/* Mode suivi, étape par étape */
+const follow = useFollowStore()
+const followed = computed(() => follow.progress(props.id))
+/** Étape où reprendre (à partir de 1) ; `null` si le suivi n'a pas commencé. */
+const resumeStep = computed(() => {
+  const step = followed.value?.step ?? -1
+  return step >= 0 ? Math.min(step + 1, recipe.value?.steps.length ?? 1) : null
+})
+
+function openFollow(restart = false) {
+  if (restart) follow.finish(props.id)
+  void router.push({
+    name: 'follow',
+    params: { id: props.id },
+    query: resumeStep.value ? {} : { parts: String(servings.value) },
+  })
 }
 
 const signature = computed(() => {
@@ -416,6 +423,20 @@ function back() {
             <dd>{{ formatMinutes(t.value) }}</dd>
           </div>
         </dl>
+        <div v-if="recipe.steps.length && !recipe.deletedAt" class="recipe__follow">
+          <button type="button" class="btn recipe__follow-btn" @click="openFollow()">
+            <AppIcon name="play" :size="20" />
+            {{ resumeStep ? `Reprendre à l’étape ${resumeStep}` : 'Suivre la recette' }}
+          </button>
+          <button
+            v-if="resumeStep"
+            type="button"
+            class="recipe__follow-restart"
+            @click="openFollow(true)"
+          >
+            Recommencer au début
+          </button>
+        </div>
       </section>
 
       <section v-if="recipe.ingredients.length" class="recipe__section">
@@ -769,6 +790,26 @@ function back() {
   font-weight: 600;
 }
 
+.recipe__follow {
+  display: flex;
+  flex-direction: column;
+}
+
+.recipe__follow-btn {
+  min-height: 56px;
+  font-size: 17px;
+}
+
+.recipe__follow-restart {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--c-accent);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .recipe__section {
   display: flex;
   flex-direction: column;
@@ -785,35 +826,6 @@ function back() {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-}
-
-.stepper {
-  display: flex;
-  align-items: center;
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  border-radius: 22px;
-}
-
-.stepper button {
-  width: 44px;
-  height: 40px;
-  border: 0;
-  background: transparent;
-  font-size: 20px;
-  cursor: pointer;
-}
-
-.stepper button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.stepper span {
-  min-width: 64px;
-  text-align: center;
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .recipe__ingredients {

@@ -1,6 +1,8 @@
 import {
   ALL_MONTHS,
   currentMonth,
+  formatAmount,
+  scaleForServings,
   type IngredientCategory,
   type IngredientDto,
   type Month,
@@ -28,6 +30,41 @@ export function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
   return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`
+}
+
+/** Minuteur : « 08:44 », « 1:05:00 ». */
+export function formatClock(seconds: number): string {
+  const two = (n: number) => String(n).padStart(2, '0')
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  return `${h ? `${h}:` : ''}${two(m)}:${two(seconds % 60)}`
+}
+
+/** « 250 g », « 2 », « pincée » : quantité d'une ligne pour un autre nombre de parts. */
+export function formatQuantity(
+  item: Pick<RecipeIngredientDto, 'quantity' | 'unit'>,
+  fromServings: number,
+  toServings: number,
+): string {
+  if (item.quantity === null) return item.unit ?? ''
+  const q = formatAmount(scaleForServings(item.quantity, fromServings, toServings))
+  return item.unit ? `${q} ${item.unit}` : q
+}
+
+export interface IngredientSection {
+  title: string | null
+  items: RecipeIngredientDto[]
+}
+
+/** Ingrédients regroupés par sous-partie (« Pour la pâte »…), dans l'ordre de saisie. */
+export function ingredientSections(ingredients: readonly RecipeIngredientDto[]) {
+  const groups: IngredientSection[] = []
+  for (const item of ingredients) {
+    const last = groups.at(-1)
+    if (last && last.title === item.section) last.items.push(item)
+    else groups.push({ title: item.section, items: [item] })
+  }
+  return groups
 }
 
 /**

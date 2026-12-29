@@ -30,6 +30,13 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/SearchFiltersView.vue'),
   },
   {
+    // Plein écran : on cuisine, rien d'autre à l'écran que l'étape.
+    path: '/recettes/:id/suivre',
+    name: 'follow',
+    component: () => import('@/views/FollowRecipeView.vue'),
+    props: true,
+  },
+  {
     path: '/',
     component: AppLayout,
     children: [

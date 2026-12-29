@@ -24,6 +24,8 @@ async function mountApp() {
     setup: () => useHoldUpdate(() => typing.value),
     template: '<p>formulaire</p>',
   })
+  // Rechargé avec les autres modules (`resetModules`).
+  const { createPinia } = await import('pinia')
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -33,7 +35,12 @@ async function mountApp() {
   })
   await router.push('/')
   watchForUpdate()
-  return { router, typing, holdUpdate, wrapper: mount(App, { global: { plugins: [router] } }) }
+  return {
+    router,
+    typing,
+    holdUpdate,
+    wrapper: mount(App, { global: { plugins: [createPinia(), router] } }),
+  }
 }
 
 const BANNER = 'Nouvelle version disponible'
