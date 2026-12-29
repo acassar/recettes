@@ -17,6 +17,8 @@ export interface FollowTimer {
   endsAt: number | null
   /** Secondes restantes au moment de la pause. */
   left: number
+  /** Texte de l'étape, pour la retrouver si la recette est modifiée entre-temps. */
+  text: string
 }
 
 export interface FollowProgress {
@@ -26,7 +28,7 @@ export interface FollowProgress {
   /** Étape en cours, à partir de 0 ; -1 : préparation des ingrédients. */
   step: number
   servings: number
-  /** Lignes d'ingrédients déjà sorties. */
+  /** Ingrédients déjà sortis (clé stable, voir `ingredientKeys`). */
   ready: string[]
   timers: FollowTimer[]
   updatedAt: number
@@ -102,6 +104,11 @@ export const useFollowStore = defineStore('follow', () => {
     if (document.visibilityState === 'visible') refresh()
   })
 
+  // Deux onglets : chacun reprend ce que l'autre vient d'enregistrer.
+  window.addEventListener('storage', (event) => {
+    if (event.key === FOLLOW_KEY) all.value = read()
+  })
+
   // L'horloge ne tourne que s'il y a un minuteur en marche.
   let clock: ReturnType<typeof setInterval> | undefined
   watch(
@@ -137,6 +144,19 @@ export const useFollowStore = defineStore('follow', () => {
   const isTiming = (recipeId: string) =>
     !!progress(recipeId)?.timers.some((t) => t.endsAt !== null && t.endsAt > Date.now())
 
+  /** Recette rouverte, peut-être modifiée depuis : chaque minuteur suit le texte de son étape. */
+  function follows(recipeId: string, steps: readonly string[]) {
+    const p = progress(recipeId)
+    if (!p) return
+    const timers = p.timers.map((t) => {
+      if (steps[t.step] === t.text) return t
+      const step = steps.indexOf(t.text)
+      const [, rank] = t.id.split('-')
+      return step < 0 ? { ...t, id: `perdu${t.id}` } : { ...t, step, id: `${step}-${rank}` }
+    })
+    update(recipeId, { timers, step: Math.min(p.step, steps.length - 1) })
+  }
+
   function finish(recipeId: string) {
     delete all.value[recipeId]
   }
@@ -148,9 +168,13 @@ export const useFollowStore = defineStore('follow', () => {
   }
 
   /** À appeler depuis un clic : le navigateur n'autorise le son qu'à ce moment-là. */
-  function startTimer(recipeId: string, id: string, step: number, seconds: number) {
+  function startTimer(
+    recipeId: string,
+    timer: Pick<FollowTimer, 'id' | 'step' | 'text'>,
+    seconds: number,
+  ) {
     unlockAlarm()
-    setTimer(recipeId, { id, step, endsAt: Date.now() + seconds * 1000, left: seconds })
+    setTimer(recipeId, { ...timer, endsAt: Date.now() + seconds * 1000, left: seconds })
   }
 
   function pauseTimer(recipeId: string, timer: FollowTimer) {
@@ -162,7 +186,7 @@ export const useFollowStore = defineStore('follow', () => {
     now.value = Date.now()
     const seconds = secondsLeft(timer) + 60
     if (timer.endsAt === null) setTimer(recipeId, { ...timer, left: seconds })
-    else startTimer(recipeId, timer.id, timer.step, seconds)
+    else startTimer(recipeId, timer, seconds)
   }
 
   function stopTimer(recipeId: string, id: string) {
@@ -175,6 +199,7 @@ export const useFollowStore = defineStore('follow', () => {
     isRinging,
     progress,
     isTiming,
+    follows,
     start,
     update,
     finish,

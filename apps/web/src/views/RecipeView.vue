@@ -69,7 +69,7 @@ async function load(id: string) {
     // Une réponse arrivée après un changement de recette (« Délier ») est ignorée.
     if (id !== props.id) return
     recipe.value = loaded
-    servings.value = loaded.servings
+    servings.value = follow.progress(id)?.servings ?? loaded.servings
   } catch (error) {
     if (id !== props.id) return
     loadError.value =
@@ -193,8 +193,8 @@ async function openFollow(restart = false) {
   if (restart) {
     if (follow.isTiming(props.id) && !(await confirm(STOP_TIMERS))) return
     follow.finish(props.id)
-  } else if (!resumeStep.value) {
-    // Suivi ouvert puis quitté avant la première étape : les parts choisies ici comptent.
+  } else {
+    // Suivi déjà ouvert : les parts choisies ici comptent.
     follow.update(props.id, { servings: servings.value })
   }
   void router.push({

@@ -31,6 +31,7 @@ const mockGroupFetch = (route: Route) =>
 
 describe('Fiche recette', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     // Session complète : la navigation vers les autres écrans n'est pas redirigée.
     localStorage.setItem(
@@ -54,13 +55,15 @@ describe('Fiche recette', () => {
   it('propose le suivi, puis de reprendre à l’étape en cours', async () => {
     mockGroupFetch(() => ({ body: recipe() }))
     const follow = useFollowStore()
-    // Ouvert puis quitté avant la première étape : les parts choisies ici comptent.
     follow.start({ recipeId: 'r1', groupId: 'g1', title: 'Velouté', servings: 2 })
     const { wrapper } = await mountView()
     const button = wrapper.get('.recipe__follow-btn')
     expect(button.text()).toBe('Suivre la recette')
+    // La fiche reprend les parts du suivi, et les parts changées ici y comptent.
+    expect(wrapper.text()).toContain('2 parts')
+    await wrapper.get('[aria-label="Plus de parts"]').trigger('click')
     await button.trigger('click')
-    expect(follow.progress('r1')?.servings).toBe(4)
+    expect(follow.progress('r1')?.servings).toBe(3)
     follow.update('r1', { step: 0 })
     await flushPromises()
     expect(button.text()).toBe('Reprendre à l’étape 1')

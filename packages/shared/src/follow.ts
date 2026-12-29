@@ -15,14 +15,16 @@ import {
 import { normalizeText } from './search.js'
 
 /** Autres mots qui désignent l'ingrédient : verbes, synonymes (au singulier, sans accents). */
-const ALIASES: Record<string, readonly string[]> = {
-  sel: ['sale', 'saler', 'salez', 'salant'],
-  poivre: ['poivrer', 'poivrez', 'poivrant'],
-  beurre: ['beurrer', 'beurrez'],
-  farine: ['fariner', 'farinez'],
-  sucre: ['sucrer', 'sucrez'],
-  'pomme terre': ['patate'],
-}
+const ALIASES = new Map<string, readonly string[]>(
+  Object.entries({
+    sel: ['sale', 'saler', 'salez', 'salant'],
+    poivre: ['poivrer', 'poivrez', 'poivrant'],
+    beurre: ['beurrer', 'beurrez'],
+    farine: ['fariner', 'farinez'],
+    sucre: ['sucrer', 'sucrez'],
+    'pomme terre': ['patate'],
+  }),
+)
 
 /** Mots de famille : « parsème de fromage » désigne le comté de la recette. */
 const FAMILIES: Record<string, readonly string[]> = {
@@ -59,6 +61,21 @@ const catalogWords = INGREDIENT_CATALOG.map((i) => keyWords(i.name).map(singular
 const PHRASES = catalogWords.filter((words) => words.length > 1)
 
 /**
+ * Rien à voir avec leur premier mot : le lait de coco n'est pas du lait. Pour
+ * les autres, « le chocolat noir » désigne le « Chocolat » de la recette.
+ */
+const APART = new Set(
+  [
+    'Lait de coco',
+    'Pomme de terre',
+    'Petit pois',
+    'Pois chiches',
+    'Fromage blanc',
+    'Chou-fleur',
+  ].map((name) => keyWords(name).map(singular).join(' ')),
+)
+
+/**
  * Mots bien écrits, à ne pas prendre pour une faute de frappe : ceux du
  * catalogue (« poire » n'est pas « poireau ») et les mots de cuisine proches.
  */
@@ -88,7 +105,7 @@ function termsOf(name: string): Term[] {
   const words = keyWords(base).map(singular)
   if (!words.length) return []
   const terms: Term[] = [{ words, full: true }]
-  for (const alias of ALIASES[words.join(' ')] ?? []) terms.push({ words: [alias], full: true })
+  for (const alias of ALIASES.get(words.join(' ')) ?? []) terms.push({ words: [alias], full: true })
   const partial = new Set<string>()
   if (words.length > 1 && !VAGUE.has(words[0]!)) partial.add(words[0]!)
   // « Gousse d'ail », « filet de poulet » : les mots après « de » comptent aussi.
@@ -158,6 +175,8 @@ export function findStepIngredients<T extends { name: string }>(
       if (phrase.length > length && matchesAt(words, at, phrase)) length = phrase.length
     }
     let full: T[] = []
+    /** Nom complet, mais plus court que celui du texte : « Chocolat » pour « chocolat noir ». */
+    const shorter: T[] = []
     const partial: T[] = []
     for (const { item, terms } of candidates) {
       for (const term of terms) {
@@ -171,14 +190,17 @@ export function findStepIngredients<T extends { name: string }>(
           )) {
             partial.push(item)
           }
-        } else if (term.words.length >= length && !(term.words.length === 1 && isSingular)) {
+        } else if (term.words.length < length) {
+          shorter.push(item)
+        } else if (!(term.words.length === 1 && isSingular)) {
           if (term.words.length > length) full = []
           length = term.words.length
           full.push(item)
         }
       }
     }
-    let matches = full.length ? full : length > 1 ? [] : partial
+    const isApart = length > 1 && APART.has(words.slice(at, at + length).join(' '))
+    let matches = full.length ? full : isApart ? [] : shorter.length ? shorter : partial
     if (!matches.length && length === 1) {
       if (raw[at] === 'blancs' || raw[at] === 'jaunes') {
         // « Monte les blancs en neige », « ajoute les jaunes ».
@@ -268,18 +290,18 @@ const NUMBER = `\\d+(?:[.,]\\d+)?|${Object.keys(NUMBER_WORDS)
 const END = '(?![\\p{L}\\p{N}])'
 const HOURS = `(?:heures?|h)`
 const MINUTES = `(?:minutes?|mins?|mn)`
-const SECONDS = `(?:secondes?|secs?)`
+const SECONDS = `(?:secondes?|secs?|s(?!['’]))`
 /** « 1 h 30 », « 1 min 30 » : sans unité, deux chiffres ronds qui ne comptent pas autre chose. */
 const BARE = `[0-5][05](?! ?(?:h|mi?n|k?g|[cm]?l|cm|°|%|/|\\d|c\\.|cuill))`
 const DURATION = new RegExp(
   `(?<![\\p{L}\\p{N}.,/])(?<every>(?:toutes les|chaque) )?(?:` +
     // « une demi-heure », « 1/2 h », « trois quarts d'heure », « un quart d'heure »
     `(?<half>(?:une )?demi[- ]heure|1/2 ?${HOURS})${END}|` +
-    `(?<threeQuarters>(?:trois|3) quarts d['’]heure)${END}|` +
-    `(?<quarter>(?:un )?quart d['’]heure)${END}|` +
+    `(?<threeQuarters>(?:(?:trois|3) quarts|3/4) (?:d['’]heure|h))${END}|` +
+    `(?<quarter>(?:un )?(?:quart|1/4) (?:d['’]heure|h))${END}|` +
     // « 15 à 20 min », « 1 h 30 », « 1 min 30 »
-    `(?<n>${NUMBER})(?:(?: ?(?:a|ou) ?| ?[-–] ?(?=\\d))(?:${NUMBER}))? ?` +
-    `(?:(?<h>${HOURS})(?: ?(?:(?:et )?(?<hhalf>demie?|1/2)| ?(?:et )?(?<hm>\\d{1,2}) ?${MINUTES}|(?<hb>${BARE})))?|` +
+    `(?<n>${NUMBER})(?<nhalf> 1/2)?(?:(?: ?(?:a|ou) ?| ?[-–] ?(?=\\d)| et (?<=entre [^.;]{1,20} et ))(?:${NUMBER}))? ?` +
+    `(?:(?<h>${HOURS})(?: ?(?:(?:et )?(?<hhalf>demie?|1/2)|(?:et (?:un )?|un )(?<hquarter>quart)|(?:et )?(?<hthree>trois quarts|3/4)| ?(?:et )?(?<hm>\\d{1,2}) ?${MINUTES}|(?<hb>${BARE})))?|` +
     `(?<m>${MINUTES})(?: ?(?:(?:et )?(?<ms>\\d{1,2}) ?${SECONDS}|(?<mb>${BARE})))?|(?<s>${SECONDS}))${END})`,
   'gu',
 )
@@ -292,17 +314,28 @@ const MAX_SECONDS = 6 * 3600
  * « 15 à 20 min », la plus courte : mieux vaut vérifier trop tôt que trop tard.
  */
 export function findStepDurations(step: string): number[] {
-  const text = normalizeText(step).replace(/\s+/g, ' ')
+  const text = normalizeText(
+    step.replace(/[½¼¾]/g, (c) => ` ${{ '½': '1/2', '¼': '1/4', '¾': '3/4' }[c]} `),
+  ).replace(/\s+/g, ' ')
+  let end = -1
   const durations: number[] = []
-  for (const { groups: g } of text.matchAll(DURATION)) {
-    if (!g || g.every) continue
+  for (const match of text.matchAll(DURATION)) {
+    const g = match.groups!
+    // « 1 h à 1 h 30 », « entre 30 min et 1 h » : une seule cuisson, la durée la plus courte.
+    const between = end < 0 ? '' : text.slice(end, match.index)
+    const isRangeEnd =
+      /^ ?(?:a|ou|-|–) ?$/.test(between) ||
+      (between === ' et ' && /(?<!\p{L})entre [^.;]{1,20}$/u.test(text.slice(0, end)))
+    end = match.index + match[0].length
+    if (g.every || isRangeEnd) continue
     let seconds: number
     if (g.half) seconds = 1800
     else if (g.threeQuarters) seconds = 2700
     else if (g.quarter) seconds = 900
     else {
-      const n = NUMBER_WORDS[g.n!] ?? Number(g.n!.replace(',', '.'))
-      if (g.h) seconds = n * 3600 + (g.hhalf ? 1800 : Number(g.hm ?? g.hb ?? 0) * 60)
+      const n = (NUMBER_WORDS[g.n!] ?? Number(g.n!.replace(',', '.'))) + (g.nhalf ? 0.5 : 0)
+      const minutes = g.hhalf ? 30 : g.hquarter ? 15 : g.hthree ? 45 : Number(g.hm ?? g.hb ?? 0)
+      if (g.h) seconds = n * 3600 + minutes * 60
       else if (g.m) seconds = n * 60 + Number(g.ms ?? g.mb ?? 0)
       else seconds = n
     }

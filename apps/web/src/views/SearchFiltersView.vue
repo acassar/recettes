@@ -179,6 +179,7 @@ onMounted(() => {
       </section>
     </div>
 
+    <div class="filters__timers" />
     <footer class="filters__footer">
       <button type="button" class="btn filters__apply" @click="apply">
         Voir {{ pluralRecipes(count) }}
@@ -314,6 +315,11 @@ onMounted(() => {
   background: var(--c-surface);
   font-size: 14px;
   cursor: pointer;
+}
+
+.filters__timers {
+  flex: none;
+  height: var(--timers-height);
 }
 
 .filters__footer {

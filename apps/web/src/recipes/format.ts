@@ -51,20 +51,34 @@ export function formatQuantity(
   return item.unit ? `${q} ${item.unit}` : q
 }
 
-export interface IngredientSection {
+export interface IngredientSection<T> {
   title: string | null
-  items: RecipeIngredientDto[]
+  items: T[]
 }
 
 /** Ingrédients regroupés par sous-partie (« Pour la pâte »…), dans l'ordre de saisie. */
-export function ingredientSections(ingredients: readonly RecipeIngredientDto[]) {
-  const groups: IngredientSection[] = []
+export function ingredientSections<T extends RecipeIngredientDto>(ingredients: readonly T[]) {
+  const groups: IngredientSection<T>[] = []
   for (const item of ingredients) {
     const last = groups.at(-1)
     if (last && last.title === item.section) last.items.push(item)
     else groups.push({ title: item.section, items: [item] })
   }
   return groups
+}
+
+/**
+ * Clé de chaque ligne qui survit à une modification de la recette : l'API
+ * recrée alors toutes les lignes, avec de nouveaux identifiants.
+ */
+export function ingredientKeys(ingredients: readonly RecipeIngredientDto[]): string[] {
+  const seen = new Map<string, number>()
+  return ingredients.map((i) => {
+    const key = `${i.section ?? ''}|${i.ingredientId ?? i.name}`
+    const count = (seen.get(key) ?? 0) + 1
+    seen.set(key, count)
+    return count > 1 ? `${key}|${count}` : key
+  })
 }
 
 /**

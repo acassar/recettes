@@ -20,7 +20,7 @@ const shown = computed(() =>
 const reserve = (px: number) =>
   document.documentElement.style.setProperty('--timers-height', `${px}px`)
 watch(
-  () => (route.name === 'follow' ? 0 : shown.value.length * 60),
+  () => shown.value.length * 60,
   (px) => reserve(px),
   { immediate: true },
 )
@@ -71,9 +71,9 @@ onScopeDispose(() => reserve(0))
   gap: 8px;
 }
 
-/* Minuteur d'une autre recette pendant un suivi : en haut, loin des boutons d'étape. */
+/* Minuteur d'une autre recette pendant un suivi : tout en haut, loin des boutons d'étape. */
 .timers--follow {
-  inset: calc(env(safe-area-inset-top) + 64px) 0 auto;
+  inset: calc(env(safe-area-inset-top) + 8px) 0 auto;
   z-index: 40;
 }
 

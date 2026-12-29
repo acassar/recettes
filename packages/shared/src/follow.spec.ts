@@ -37,6 +37,9 @@ describe('ingrédients cités dans une étape', () => {
     ])
     expect(names('Épluche les pommes.', ['Pomme', 'Pomme de terre'])).toEqual(['Pomme'])
     expect(names('Verse le lait de coco.', ['Lait'])).toEqual([])
+    expect(names('Fais fondre le chocolat noir.', ['Chocolat'])).toEqual(['Chocolat'])
+    expect(names('Ajoute la crème fraîche.', ['Crème épaisse'])).toEqual(['Crème épaisse'])
+    expect(names('Ajoute les haricots verts.', ['Haricots'])).toEqual(['Haricots'])
     expect(names('Ajoute une noix de beurre.', ['Noix', 'Beurre'])).toEqual(['Beurre'])
     expect(names('Râpe la noix de muscade.', ['Noix', 'Muscade'])).toEqual(['Muscade'])
     expect(names('Ajoute le sucre roux.', ['Sucre', 'Sucre roux'])).toEqual(['Sucre roux'])
@@ -48,6 +51,10 @@ describe('ingrédients cités dans une étape', () => {
     ])
     expect(names('Étale la pâte.', ['Pâte brisée'])).toEqual(['Pâte brisée'])
     expect(names('Cuis les pâtes et les moules.', ['Moule', 'Pâtes'])).toEqual(['Pâtes', 'Moule'])
+  })
+
+  it('accepte n’importe quel nom saisi', () => {
+    expect(names('Mélange.', ['constructor', '__proto__', '🥕', ''])).toEqual([])
   })
 
   it('ignore les mots vagues et comprend « sale et poivre »', () => {
@@ -159,6 +166,16 @@ describe('durées citées dans une étape', () => {
     ['Cuis vingt cinq minutes', [1500]],
     ['Cuis vingt à vingt-cinq minutes', [1200]],
     ['Cuis 20-25 min', [1200]],
+    ['Enfourne entre 10 et 15 min', [600]],
+    ['Cuis entre 45 min et 1 h', [2700]],
+    ['Mijote 1 h à 1 h 30', [3600]],
+    ['Mijote 1h30-2h puis repose 10 min', [5400, 600]],
+    ['Mijote deux heures et quart', [8100]],
+    ['Cuis 1 h trois quarts', [6300]],
+    ['Saisis 45 s de chaque côté', [45]],
+    ['Cuis 3/4 d’heure', [2700]],
+    ['Cuis 1 ½ h', [5400]],
+    ['Cuis ½ heure', [1800]],
     ['Repose 1 h et 30 g de sucre', [3600]],
     ['Repose 1 h 30 g de sucre', [3600]],
     ['Cuis 1 h 1/2', [5400]],

@@ -198,6 +198,40 @@ describe('Suivi d’une recette', () => {
     expect(wrapper.get('h1').text()).toBe('Sors les ingrédients')
   })
 
+  it('retrouve minuteur et ingrédients sortis après une modification de la recette', async () => {
+    const first = await mountView()
+    await first.wrapper.findAll('.follow__check')[0]!.trigger('click')
+    await first.click('Commencer la recette')
+    await first.click('Étape suivante')
+    await first.click('Démarrer')
+    first.wrapper.unmount()
+
+    const { wrapper, click } = await mountView(undefined, {
+      steps: [steps[0]!, 'Laisse reposer 10 min.', ...steps.slice(1)],
+      ingredients: recipe().ingredients.map((i) => ({ ...i, id: `neuf-${i.id}` })),
+    })
+    expect(wrapper.get('h1').text()).toBe('Laisse reposer 10 min.')
+    expect(wrapper.get('.follow__timer-time').text()).toBe('10:00')
+    expect(wrapper.get('.follow__other').text()).toContain('Minuteur de l’étape 3')
+    await wrapper.get('.follow__previous').trigger('click')
+    await wrapper.get('.follow__previous').trigger('click')
+    expect(wrapper.text()).toContain('1 sur 2 prêt')
+    await click('Commencer la recette')
+  })
+
+  it('n’envoie la note qu’une fois, même en appuyant deux fois', async () => {
+    const { wrapper, calls, click } = await mountView()
+    await click('Commencer la recette')
+    await click('Étape suivante')
+    await click('Étape suivante')
+    await click('C’est prêt')
+    await wrapper.get('textarea').setValue('Avec du cumin.')
+    await wrapper.get('form').trigger('submit')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(localStorage.getItem(FOLLOW_KEY)).toBe('{}'))
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1)
+  })
+
   it('renvoie à la fiche une recette sans étapes', async () => {
     const { router } = await mountView(undefined, { steps: [] })
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('recipe'))
@@ -206,7 +240,7 @@ describe('Suivi d’une recette', () => {
   it('montre un minuteur en marche dans le reste de l’app', async () => {
     const follow = useFollowStore()
     follow.start({ recipeId: 'r1', groupId: 'g1', title: 'Velouté', servings: 4 })
-    follow.startTimer('r1', '1-0', 1, 90)
+    follow.startTimer('r1', { id: '1-0', step: 1, text: '' }, 90)
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push('/recettes/r2')
     const bar = mount(TimerBar, { global: { plugins: [router] } })

@@ -13,7 +13,7 @@ import IngredientArt from '@/components/IngredientArt.vue'
 import { STOP_TIMERS, useConfirm } from '@/composables/useConfirm'
 import { useWakeLock } from '@/composables/useWakeLock'
 import { useHoldUpdate } from '@/pwa/update'
-import { formatClock, formatQuantity, ingredientSections } from '@/recipes/format'
+import { formatClock, formatQuantity, ingredientKeys, ingredientSections } from '@/recipes/format'
 import { useFollowStore, type FollowTimer } from '@/stores/follow'
 import { useSessionStore } from '@/stores/session'
 
@@ -66,9 +66,9 @@ async function load(id: string) {
         servings:
           Number.isInteger(wanted) && wanted >= 1 && wanted <= 50 ? wanted : loaded.servings,
       })
-    } else if (known.step >= loaded.steps.length) {
-      // Étapes supprimées depuis la dernière fois.
-      follow.update(id, { step: loaded.steps.length - 1 })
+    } else {
+      follow.update(id, { groupId: session.group?.id ?? '', title: title.value })
+      follow.follows(id, loaded.steps)
     }
   } catch (error) {
     if (id !== props.id) return
@@ -120,29 +120,27 @@ const servings = computed(() => progress.value?.servings ?? recipe.value?.servin
 const servingsLabel = computed(() => `${servings.value} ${servings.value > 1 ? 'parts' : 'part'}`)
 const ingredients = computed(() => {
   const r = recipe.value
-  return (r?.ingredients ?? []).map((i) => ({
+  const keys = ingredientKeys(r?.ingredients ?? [])
+  return (r?.ingredients ?? []).map((i, index) => ({
     ...i,
+    key: keys[index]!,
     amount: formatQuantity(i, r!.servings, servings.value),
   }))
 })
 const sections = computed(() => {
-  const amounts = new Map(ingredients.value.map((i) => [i.id, i.amount]))
-  return ingredientSections(recipe.value?.ingredients ?? []).map((s) => ({
-    title: s.title,
-    items: s.items.map((i) => ({ ...i, amount: amounts.get(i.id)! })),
-  }))
+  return ingredientSections(ingredients.value)
 })
 const ready = computed(() => new Set(progress.value?.ready ?? []))
-const readyCount = computed(() => ingredients.value.filter((i) => ready.value.has(i.id)).length)
+const readyCount = computed(() => ingredients.value.filter((i) => ready.value.has(i.key)).length)
 const readyLabel = computed(() =>
   readyCount.value === ingredients.value.length
     ? 'Tout est prêt'
     : `${readyCount.value} sur ${ingredients.value.length} ${readyCount.value > 1 ? 'prêts' : 'prêt'}`,
 )
 
-function toggleReady(id: string) {
+function toggleReady(key: string) {
   const next = new Set(ready.value)
-  if (!next.delete(id)) next.add(id)
+  if (!next.delete(key)) next.add(key)
   follow.update(props.id, { ready: [...next] })
 }
 
@@ -193,7 +191,10 @@ type StepTimer = (typeof stepTimers.value)[number]
 function toggleTimer(t: StepTimer) {
   if (t.ringing) follow.stopTimer(props.id, t.id)
   else if (t.timer && t.timer.endsAt !== null) follow.pauseTimer(props.id, t.timer)
-  else follow.startTimer(props.id, t.id, step.value, t.timer?.left ?? t.seconds)
+  else {
+    const timer = { id: t.id, step: step.value, text: stepText.value }
+    follow.startTimer(props.id, timer, t.timer?.left ?? t.seconds)
+  }
 }
 
 /** Minuteurs des autres étapes, ou dont la durée n'est plus dans le texte. */
@@ -232,27 +233,30 @@ let leaving = false
 const finale = computed(() => ingredients.value.filter((i) => i.illustration).slice(0, 4))
 
 async function finish() {
+  if (saving.value) return
   if (follow.isTiming(props.id) && !(await confirm(STOP_TIMERS))) return
   noteError.value = null
+  const { id } = props
   const text = note.value.trim()
-  if (text) {
-    saving.value = true
-    try {
-      await api<RecipeNoteDto>(`/recipes/${encodeURIComponent(props.id)}/notes`, {
+  // Bouton bloqué jusqu'au changement d'écran : un second appui renverrait la note.
+  saving.value = true
+  try {
+    if (text) {
+      await api<RecipeNoteDto>(`/recipes/${encodeURIComponent(id)}/notes`, {
         method: 'POST',
         body: JSON.stringify({ text }),
       })
-    } catch (error) {
-      noteError.value = error instanceof Error ? error.message : 'Une erreur est survenue.'
-      return
-    } finally {
-      saving.value = false
+      note.value = ''
     }
+    leaving = true
+    await quit()
+    follow.finish(id)
+  } catch (error) {
+    leaving = false
+    noteError.value = error instanceof Error ? error.message : 'Une erreur est survenue.'
+  } finally {
+    saving.value = false
   }
-  const { id } = props
-  leaving = true
-  await quit()
-  follow.finish(id)
 }
 
 watch(() => props.id, load, { immediate: true })
@@ -315,11 +319,11 @@ watch(progress, (p) => {
               :key="i.id"
               type="button"
               class="follow__check"
-              :aria-pressed="ready.has(i.id)"
-              @click="toggleReady(i.id)"
+              :aria-pressed="ready.has(i.key)"
+              @click="toggleReady(i.key)"
             >
               <span class="follow__box" aria-hidden="true">
-                <AppIcon v-if="ready.has(i.id)" name="check" :size="16" />
+                <AppIcon v-if="ready.has(i.key)" name="check" :size="16" />
               </span>
               <IngredientArt :svg="i.illustration" :category="i.category" />
               <span class="follow__item-name">
@@ -570,7 +574,8 @@ watch(progress, (p) => {
   inset: 0;
   z-index: 30;
   background: var(--c-bg);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  padding: calc(env(safe-area-inset-top) + var(--timers-height)) env(safe-area-inset-right) 0
+    env(safe-area-inset-left);
   overflow: hidden;
 }
 
