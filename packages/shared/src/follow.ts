@@ -300,11 +300,13 @@ const DURATION = new RegExp(
     `(?<threeQuarters>(?:(?:trois|3) quarts|3/4) (?:d['’]heure|h))${END}|` +
     `(?<quarter>(?:un )?(?:quart|1/4) (?:d['’]heure|h))${END}|` +
     // « 15 à 20 min », « 1 h 30 », « 1 min 30 »
-    `(?<n>${NUMBER})(?<nhalf> 1/2)?(?:(?: ?(?:a|ou) ?| ?[-–] ?(?=\\d)| et (?<=entre [^.;]{1,20} et ))(?:${NUMBER}))? ?` +
+    `(?<n>${NUMBER})(?: (?<nfrac>1/2|1/4|3/4))?(?:(?: ?(?:a|ou) ?| ?[-–] ?(?=\\d)| et (?<=entre [^.;]{1,20} et ))(?:${NUMBER}))? ?` +
     `(?:(?<h>${HOURS})(?: ?(?:(?:et )?(?<hhalf>demie?|1/2)|(?:et (?:un )?|un )(?<hquarter>quart)|(?:et )?(?<hthree>trois quarts|3/4)| ?(?:et )?(?<hm>\\d{1,2}) ?${MINUTES}|(?<hb>${BARE})))?|` +
     `(?<m>${MINUTES})(?: ?(?:(?:et )?(?<ms>\\d{1,2}) ?${SECONDS}|(?<mb>${BARE})))?|(?<s>${SECONDS}))${END})`,
   'gu',
 )
+
+const FRACTIONS: Record<string, number> = { '1/2': 0.5, '1/4': 0.25, '3/4': 0.75 }
 
 /** Au-delà, ce n'est plus un minuteur de cuisine (marinade, nuit au frais). */
 const MAX_SECONDS = 6 * 3600
@@ -333,7 +335,8 @@ export function findStepDurations(step: string): number[] {
     else if (g.threeQuarters) seconds = 2700
     else if (g.quarter) seconds = 900
     else {
-      const n = (NUMBER_WORDS[g.n!] ?? Number(g.n!.replace(',', '.'))) + (g.nhalf ? 0.5 : 0)
+      const n =
+        (NUMBER_WORDS[g.n!] ?? Number(g.n!.replace(',', '.'))) + (FRACTIONS[g.nfrac ?? ''] ?? 0)
       const minutes = g.hhalf ? 30 : g.hquarter ? 15 : g.hthree ? 45 : Number(g.hm ?? g.hb ?? 0)
       if (g.h) seconds = n * 3600 + minutes * 60
       else if (g.m) seconds = n * 60 + Number(g.ms ?? g.mb ?? 0)

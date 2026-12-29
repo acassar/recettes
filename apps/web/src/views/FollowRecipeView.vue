@@ -14,7 +14,7 @@ import { STOP_TIMERS, useConfirm } from '@/composables/useConfirm'
 import { useWakeLock } from '@/composables/useWakeLock'
 import { useHoldUpdate } from '@/pwa/update'
 import { formatClock, formatQuantity, ingredientKeys, ingredientSections } from '@/recipes/format'
-import { useFollowStore, type FollowTimer } from '@/stores/follow'
+import { MAX_AGE, useFollowStore, type FollowTimer } from '@/stores/follow'
 import { useSessionStore } from '@/stores/session'
 
 /**
@@ -261,8 +261,11 @@ async function finish() {
 
 watch(() => props.id, load, { immediate: true })
 // Progression expirée pendant que l'app dormait : on repart du début.
-watch(progress, (p) => {
-  if (!p && recipe.value && !leaving) void load(props.id)
+// Effacée avant, c'est qu'un autre onglet a terminé la recette.
+watch(progress, (p, before) => {
+  if (p || !before || !recipe.value || leaving || before.recipeId !== props.id) return
+  if (Date.now() - before.updatedAt >= MAX_AGE) void load(props.id)
+  else void quit()
 })
 </script>
 

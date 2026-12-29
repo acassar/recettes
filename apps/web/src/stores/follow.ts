@@ -35,7 +35,7 @@ export interface FollowProgress {
 }
 
 /** Une recette laissée en plan depuis la veille n'est plus à reprendre. */
-const MAX_AGE = 24 * 3600_000
+export const MAX_AGE = 24 * 3600_000
 /** Un minuteur fini depuis longtemps ne sonne pas à la réouverture de l'app. */
 const MAX_LATE = 30 * 60_000
 
@@ -148,11 +148,18 @@ export const useFollowStore = defineStore('follow', () => {
   function follows(recipeId: string, steps: readonly string[]) {
     const p = progress(recipeId)
     if (!p) return
+    const taken = new Set<string>()
     const timers = p.timers.map((t) => {
-      if (steps[t.step] === t.text) return t
-      const step = steps.indexOf(t.text)
-      const [, rank] = t.id.split('-')
-      return step < 0 ? { ...t, id: `perdu${t.id}` } : { ...t, step, id: `${step}-${rank}` }
+      const rank = t.id.split('-')[1]
+      // Même texte à plusieurs étapes : la plus proche qui n'a pas déjà son minuteur.
+      const step = steps
+        .map((text, index) => ({ text, index }))
+        .filter((s) => s.text === t.text && !taken.has(`${s.index}-${rank}`))
+        .sort((a, b) => Math.abs(a.index - t.step) - Math.abs(b.index - t.step))[0]?.index
+      const moved =
+        step === undefined ? { ...t, id: `perdu${t.id}` } : { ...t, step, id: `${step}-${rank}` }
+      taken.add(moved.id)
+      return moved
     })
     update(recipeId, { timers, step: Math.min(p.step, steps.length - 1) })
   }

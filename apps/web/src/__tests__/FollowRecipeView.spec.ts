@@ -232,6 +232,25 @@ describe('Suivi d’une recette', () => {
     expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1)
   })
 
+  it('revient à la fiche quand un autre onglet a terminé la recette', async () => {
+    const { router, click } = await mountView()
+    await click('Commencer la recette')
+    localStorage.setItem(FOLLOW_KEY, '{}')
+    window.dispatchEvent(new StorageEvent('storage', { key: FOLLOW_KEY }))
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('recipe'))
+    expect(useFollowStore().progress('r1')).toBeUndefined()
+  })
+
+  it('garde distincts les minuteurs de deux étapes au même texte', () => {
+    const follow = useFollowStore()
+    const text = 'Laisse reposer 30 min.'
+    follow.start({ recipeId: 'r1', groupId: 'g1', title: 'Pain', servings: 4 })
+    follow.startTimer('r1', { id: '1-0', step: 1, text }, 1800)
+    follow.startTimer('r1', { id: '3-0', step: 3, text }, 1800)
+    follow.follows('r1', ['Pèse.', 'Pétris.', text, 'Façonne.', text])
+    expect(follow.progress('r1')!.timers.map((t) => t.id)).toEqual(['2-0', '4-0'])
+  })
+
   it('renvoie à la fiche une recette sans étapes', async () => {
     const { router } = await mountView(undefined, { steps: [] })
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('recipe'))

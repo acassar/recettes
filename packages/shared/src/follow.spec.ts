@@ -175,6 +175,8 @@ describe('durées citées dans une étape', () => {
     ['Saisis 45 s de chaque côté', [45]],
     ['Cuis 3/4 d’heure', [2700]],
     ['Cuis 1 ½ h', [5400]],
+    ['Cuis 1 ¼ h', [4500]],
+    ['Cuis 1 3/4 h', [6300]],
     ['Cuis ½ heure', [1800]],
     ['Repose 1 h et 30 g de sucre', [3600]],
     ['Repose 1 h 30 g de sucre', [3600]],
