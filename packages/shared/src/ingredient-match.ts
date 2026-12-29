@@ -11,13 +11,13 @@ import { normalizeText } from './search.js'
 const LINK_WORDS = new Set(['de', 'du', 'des', 'd', 'la', 'le', 'les', 'l', 'a', 'au', 'aux', 'en'])
 
 /** Retire la marque du pluriel d'un mot (« poireaux » → « poireau », « œufs » → « oeuf »). */
-function singular(word: string): string {
+export function singular(word: string): string {
   if (word.length <= 3) return word
   if (word.endsWith('s') || word.endsWith('x')) return word.slice(0, -1)
   return word
 }
 
-function keyWords(name: string): string[] {
+export function keyWords(name: string): string[] {
   return normalizeText(name)
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w.length > 0 && !LINK_WORDS.has(w))
@@ -59,10 +59,10 @@ export function editDistance(a: string, b: string): number {
 const squash = (s: string) => s.replace(/(\p{L})\1+/gu, '$1')
 
 /** Distance entre deux clés, sans compter les lettres doublées ou oubliées. */
-const typoDistance = (a: string, b: string) => editDistance(squash(a), squash(b))
+export const typoDistance = (a: string, b: string) => editDistance(squash(a), squash(b))
 
 /** Fautes tolérées selon la longueur : aucune sous 4 lettres, une jusqu'à 7, deux au-delà. */
-function allowedTypos(length: number): number {
+export function allowedTypos(length: number): number {
   if (length < 4) return 0
   if (length < 8) return 1
   return 2

@@ -18,6 +18,8 @@
   --radius-m: 16px;
   --radius-l: 20px;
   --nav-height: 68px;
+  /* Minuteurs affichés au-dessus de la navigation (TimerBar). */
+  --timers-height: 0px;
   --page-max: 560px;
 
   color-scheme: light;
@@ -172,6 +174,36 @@ html:has(.update__bar) {
   color: var(--c-danger);
   font-size: 14px;
   margin: 0;
+}
+
+/* Nombre de parts : − 4 parts + */
+.stepper {
+  display: flex;
+  align-items: center;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 22px;
+}
+
+.stepper button {
+  width: 44px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.stepper span {
+  min-width: 64px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 /* Masqué à l'écran, lu par les lecteurs d'écran (et cliquable via son label). */

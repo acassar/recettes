@@ -1,0 +1,1 @@
+ALTER TABLE `seeded_ingredients` ADD `illustrated` integer DEFAULT false NOT NULL;

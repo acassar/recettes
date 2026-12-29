@@ -1,6 +1,8 @@
 import {
   ALL_MONTHS,
   currentMonth,
+  formatAmount,
+  scaleForServings,
   type IngredientCategory,
   type IngredientDto,
   type Month,
@@ -28,6 +30,55 @@ export function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
   return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`
+}
+
+/** Minuteur : « 08:44 », « 1:05:00 ». */
+export function formatClock(seconds: number): string {
+  const two = (n: number) => String(n).padStart(2, '0')
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  return `${h ? `${h}:` : ''}${two(m)}:${two(seconds % 60)}`
+}
+
+/** « 250 g », « 2 », « pincée » : quantité d'une ligne pour un autre nombre de parts. */
+export function formatQuantity(
+  item: Pick<RecipeIngredientDto, 'quantity' | 'unit'>,
+  fromServings: number,
+  toServings: number,
+): string {
+  if (item.quantity === null) return item.unit ?? ''
+  const q = formatAmount(scaleForServings(item.quantity, fromServings, toServings))
+  return item.unit ? `${q} ${item.unit}` : q
+}
+
+export interface IngredientSection<T> {
+  title: string | null
+  items: T[]
+}
+
+/** Ingrédients regroupés par sous-partie (« Pour la pâte »…), dans l'ordre de saisie. */
+export function ingredientSections<T extends RecipeIngredientDto>(ingredients: readonly T[]) {
+  const groups: IngredientSection<T>[] = []
+  for (const item of ingredients) {
+    const last = groups.at(-1)
+    if (last && last.title === item.section) last.items.push(item)
+    else groups.push({ title: item.section, items: [item] })
+  }
+  return groups
+}
+
+/**
+ * Clé de chaque ligne qui survit à une modification de la recette : l'API
+ * recrée alors toutes les lignes, avec de nouveaux identifiants.
+ */
+export function ingredientKeys(ingredients: readonly RecipeIngredientDto[]): string[] {
+  const seen = new Map<string, number>()
+  return ingredients.map((i) => {
+    const key = `${i.section ?? ''}|${i.ingredientId ?? i.name}`
+    const count = (seen.get(key) ?? 0) + 1
+    seen.set(key, count)
+    return count > 1 ? `${key}|${count}` : key
+  })
 }
 
 /**

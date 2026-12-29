@@ -1,3 +1,4 @@
+import { STARTER_ART } from '../src/db/starter-art.js'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -115,6 +116,25 @@ describe('Recettes (e2e)', () => {
       .set(headers)
       .send({ ...velouté(), ingredients: [{ ingredientId: 'inconnu' }] })
       .expect(400)
+  })
+
+  it('donne le dessin des ingrédients, même écrits librement', async () => {
+    const recipe = await create({
+      ...velouté(),
+      ingredients: [
+        { ingredientId: ingredientId('Potimarron'), quantity: 1, unit: 'kg' },
+        { name: "gousses d'ail", quantity: 2 },
+        { name: 'Schtroumpf', quantity: 1 },
+      ],
+    })
+    const art = (name: string) => STARTER_ART[name]
+    expect(recipe.ingredients.map((i) => i.illustration)).toEqual([
+      art('Potimarron'),
+      art('Ail'),
+      null,
+    ])
+    // Seul le dessin est emprunté : la ligne reste hors catalogue.
+    expect(recipe.ingredients[1]).toMatchObject({ ingredientId: null, category: null })
   })
 
   it('accepte un ingrédient hors catalogue : sans rayon ni saison, régime par prudence', async () => {

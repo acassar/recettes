@@ -6,6 +6,7 @@ import { routes } from '@/router'
 import { useConfirm } from '@/composables/useConfirm'
 import RecipeView from '@/views/RecipeView.vue'
 import { STORAGE_KEY, useSessionStore } from '@/stores/session'
+import { useFollowStore } from '@/stores/follow'
 import { useRecipesStore } from '@/stores/recipes'
 import { group, mockFetch, summary } from './helpers'
 import type { RecipeDto, RecipeSubstituteDto } from '@recettes/shared'
@@ -30,6 +31,7 @@ const mockGroupFetch = (route: Route) =>
 
 describe('Fiche recette', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     // Session complète : la navigation vers les autres écrans n'est pas redirigée.
     localStorage.setItem(
@@ -48,6 +50,24 @@ describe('Fiche recette', () => {
     expect(wrapper.text()).toContain('De saison · sept. → janv.')
     expect(wrapper.text()).toContain('Total35 min')
     expect(wrapper.text()).toContain('Une pointe de muscade.')
+  })
+
+  it('propose le suivi, puis de reprendre à l’étape en cours', async () => {
+    mockGroupFetch(() => ({ body: recipe() }))
+    const follow = useFollowStore()
+    follow.start({ recipeId: 'r1', groupId: 'g1', title: 'Velouté', servings: 2 })
+    const { wrapper } = await mountView()
+    const button = wrapper.get('.recipe__follow-btn')
+    expect(button.text()).toBe('Suivre la recette')
+    // La fiche reprend les parts du suivi, et les parts changées ici y comptent.
+    expect(wrapper.text()).toContain('2 parts')
+    await wrapper.get('[aria-label="Plus de parts"]').trigger('click')
+    await button.trigger('click')
+    expect(follow.progress('r1')?.servings).toBe(3)
+    follow.update('r1', { step: 0 })
+    await flushPromises()
+    expect(button.text()).toBe('Reprendre à l’étape 1')
+    expect(wrapper.text()).toContain('Recommencer au début')
   })
 
   describe('légume remplaçable', () => {

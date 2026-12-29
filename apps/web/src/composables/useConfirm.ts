@@ -9,6 +9,13 @@ export interface ConfirmRequest {
   action: string
 }
 
+/** Terminer ou recommencer un suivi alors qu'un minuteur tourne. */
+export const STOP_TIMERS: ConfirmRequest = {
+  title: 'Arrêter le minuteur ?',
+  text: 'Un minuteur de cette recette tourne encore : il ne sonnera pas.',
+  action: 'Arrêter',
+}
+
 /** Une seule question à la fois, affichée par `ConfirmDialog` (posé dans `App`). */
 const request = shallowRef<ConfirmRequest | null>(null)
 let resolve: ((confirmed: boolean) => void) | null = null

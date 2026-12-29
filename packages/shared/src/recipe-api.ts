@@ -205,6 +205,8 @@ export interface RecipeIngredientDto {
   note: string | null
   section: string | null
   optional: boolean
+  /** Dessin (SVG) de l'ingrédient, ou de celui du catalogue que désigne un nom libre. */
+  illustration: string | null
   /** Remplaçable hors saison ; `null` : ingrédient indispensable. */
   replaceable: ReplaceableMode | null
   /** Remplaçants choisis (mode `liste`), avec leurs mois de saison. */
