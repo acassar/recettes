@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing'
 import type { INestApplication } from '@nestjs/common'
 import request from 'supertest'
 import type { App } from 'supertest/types.js'
-import type { IngredientDto, UpdateIngredientInput } from '@recettes/shared'
+import type { CatalogIngredientDto, UpdateIngredientInput } from '@recettes/shared'
 import { AppModule } from '../src/app.module.js'
 import { setupApp } from '../src/app.setup.js'
 import { CONFIG, DB } from '../src/db/database.module.js'
@@ -37,7 +37,7 @@ describe('Catalogue (e2e)', () => {
   })
 
   const http = () => request(app.getHttpServer())
-  const list = async (): Promise<IngredientDto[]> =>
+  const list = async (): Promise<CatalogIngredientDto[]> =>
     (await http().get('/api/ingredients').set(headers).expect(200)).body
   const find = async (name: string) => {
     const found = (await list()).find((i) => i.name === name)
@@ -76,6 +76,7 @@ describe('Catalogue (e2e)', () => {
       category: 'legume',
       diet: 'vegetarien',
       seasonMonths: [5, 6],
+      hasIllustration: false,
     })
     const recipe = await http().get(`/api/recipes/${recipeId}`).set(headers).expect(200)
     expect(recipe.body).toMatchObject({ diet: 'vegetarien', seasonMonths: [5, 6] })
@@ -177,5 +178,52 @@ describe('Catalogue (e2e)', () => {
     await remove(panais.id).expect(204)
     await remove(panais.id).expect(404)
     expect((await list()).some((i) => i.id === panais.id)).toBe(false)
+  })
+
+  describe('icônes', () => {
+    const SVG =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="20" fill="#E8833A"/></svg>'
+    const url = (id: string) => `/api/ingredients/${id}/illustration`
+    const put = (id: string, svg: unknown) => http().put(url(id)).set(headers).send({ svg })
+
+    it('repère les ingrédients sans icône, en pose une, la remplace et la retire', async () => {
+      const navet = await find('Navet')
+      expect(navet.hasIllustration).toBe(false)
+      await http().get(url(navet.id)).set(headers).expect(404)
+
+      const res = await put(navet.id, `${SVG}\n`).expect(200)
+      expect(res.body).toEqual({ ...navet, hasIllustration: true })
+      const missing = (await list()).filter((i) => !i.hasIllustration)
+      expect(missing).toHaveLength((await list()).length - 1)
+      expect((await http().get(url(navet.id)).set(headers).expect(200)).body).toEqual({ svg: SVG })
+
+      const other = SVG.replace('#E8833A', '#5C9A55')
+      await put(navet.id, other).expect(200)
+      expect((await http().get(url(navet.id)).set(headers)).body).toEqual({ svg: other })
+
+      await http().delete(url(navet.id)).set(headers).expect(204)
+      expect((await find('Navet')).hasIllustration).toBe(false)
+    })
+
+    it('garde l’icône quand la fiche est modifiée', async () => {
+      const navet = await find('Navet')
+      await put(navet.id, SVG).expect(200)
+      const res = await patch(navet.id, { name: 'Navet boule d’or' }).expect(200)
+      expect(res.body.hasIllustration).toBe(true)
+      expect((await http().get(url(navet.id)).set(headers)).body).toEqual({ svg: SVG })
+    })
+
+    it('refuse un SVG hors format, un ingrédient inconnu et un appel sans jeton', async () => {
+      const navet = await find('Navet')
+      const refused = await put(navet.id, SVG.replace('<circle', '<script/><circle')).expect(400)
+      expect(JSON.stringify(refused.body)).toContain('Balise refusée')
+      await put(navet.id, undefined).expect(400)
+      expect((await find('Navet')).hasIllustration).toBe(false)
+      await put('inconnu', SVG).expect(404)
+      await http().delete(url('inconnu')).set(headers).expect(404)
+      await http().get(url(navet.id)).expect(401)
+      await http().put(url(navet.id)).send({ svg: SVG }).expect(401)
+      await http().delete(url(navet.id)).expect(401)
+    })
   })
 })
