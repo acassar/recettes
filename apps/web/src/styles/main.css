@@ -21,6 +21,11 @@
   /* Minuteurs affichés au-dessus de la navigation (TimerBar). */
   --timers-height: 0px;
   --page-max: 560px;
+  /* Marge du bas à son maximum. Sur Android, `safe-area-inset-bottom` change à chaque
+     image pendant que la barre du système s'efface au défilement : s'en servir pour une
+     hauteur ou un `padding` recalcule et redessine la page en continu. Les barres fixes
+     gardent donc cette taille et descendent avec un `transform`. */
+  --safe-bottom-max: env(safe-area-max-inset-bottom, env(safe-area-inset-bottom, 0px));
 
   color-scheme: light;
 }

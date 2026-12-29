@@ -61,7 +61,10 @@ onScopeDispose(() => reserve(0))
 <style scoped>
 .timers {
   position: fixed;
-  inset: auto 0 calc(var(--nav-height) + env(safe-area-inset-bottom) + 8px);
+  inset: auto 0 calc(var(--nav-height) + var(--safe-bottom-max) + 8px);
+  /* Suit la navigation (voir `--safe-bottom-max`, main.css). */
+  transform: translateY(calc(var(--safe-bottom-max) - env(safe-area-inset-bottom, 0px)));
+  will-change: transform;
   z-index: 15;
   max-width: var(--page-max);
   margin: 0 auto;
@@ -74,6 +77,7 @@ onScopeDispose(() => reserve(0))
 /* Minuteur d'une autre recette pendant un suivi : tout en haut, loin des boutons d'étape. */
 .timers--follow {
   inset: calc(env(safe-area-inset-top) + 8px) 0 auto;
+  transform: none;
   z-index: 40;
 }
 
