@@ -262,6 +262,10 @@ recette), plus groupes et courses. Couleurs et typo reprises dans
   deviennent des minuteurs (la plus courte pour « 20 à 25 min »). L'avancée
   reste 24 h sur l'appareil (`stores/follow.ts`, `localStorage`). L'écran reste
   allumé pendant le suivi ; un minuteur ne sonne que si l'app est ouverte.
+- **Marge du bas (Android)** : `env(safe-area-inset-bottom)` change pendant le
+  défilement. Pour une hauteur ou un `padding` de l'écran, prendre
+  `--safe-bottom-max` (`main.css`), qui ne bouge pas ; les barres fixes
+  descendent avec un `transform`. Sinon la page se recalcule à chaque image.
 - **Confirmations** : `useConfirm()` pose la question avant une suppression et
   `ConfirmDialog` (dans `App.vue`) l'affiche ; pas de `window.confirm`.
 

@@ -29,12 +29,15 @@ const items: { to: string; label: string; icon: IconName }[] = [
 <style scoped>
 .nav {
   position: fixed;
+  /* Taille fixe : la barre glisse avec celle du système au lieu de changer de hauteur. */
   inset: auto 0 0;
+  transform: translateY(calc(var(--safe-bottom-max) - env(safe-area-inset-bottom, 0px)));
+  will-change: transform;
   z-index: 10;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  height: calc(var(--nav-height) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
+  height: calc(var(--nav-height) + var(--safe-bottom-max));
+  padding-bottom: var(--safe-bottom-max);
   background: var(--c-surface);
   border-top: 1px solid var(--c-border);
   font-size: 12px;

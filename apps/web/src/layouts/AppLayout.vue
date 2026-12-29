@@ -25,13 +25,13 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 
 <style scoped>
 .layout {
-  min-height: 100dvh;
+  min-height: 100svh;
   display: flex;
   flex-direction: column;
 }
 
 .layout__main {
   flex: 1;
-  padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--timers-height));
+  padding-bottom: calc(var(--nav-height) + var(--safe-bottom-max) + var(--timers-height));
 }
 </style>
