@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onScopeDispose, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useFollowStore } from '@/stores/follow'
 import { useSessionStore } from '@/stores/session'
@@ -15,6 +15,16 @@ const shown = computed(() =>
     ({ recipe }) => !(route.name === 'follow' && route.params.id === recipe.recipeId),
   ),
 )
+
+/** Place à laisser au-dessus de la navigation (voir `--timers-height`, main.css). */
+const reserve = (px: number) =>
+  document.documentElement.style.setProperty('--timers-height', `${px}px`)
+watch(
+  () => (route.name === 'follow' ? 0 : shown.value.length * 60),
+  (px) => reserve(px),
+  { immediate: true },
+)
+onScopeDispose(() => reserve(0))
 </script>
 
 <template>
@@ -71,7 +81,7 @@ const shown = computed(() =>
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 52px;
+  height: 52px;
   padding: 0 6px 0 16px;
   border-radius: 14px;
   background: var(--c-ink);

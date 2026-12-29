@@ -18,6 +18,8 @@
   --radius-m: 16px;
   --radius-l: 20px;
   --nav-height: 68px;
+  /* Minuteurs affichés au-dessus de la navigation (TimerBar). */
+  --timers-height: 0px;
   --page-max: 560px;
 
   color-scheme: light;

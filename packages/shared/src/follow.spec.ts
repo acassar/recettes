@@ -58,6 +58,20 @@ describe('ingrédients cités dans une étape', () => {
   })
 })
 
+describe('blancs et jaunes', () => {
+  it.each([
+    ['Monte les blancs en neige.', ['Œuf']],
+    ['Ajoute les 3 jaunes.', ['Œuf']],
+    ['Sépare les blancs des jaunes.', ['Œuf']],
+    ["Bats les blancs d'œufs.", ['Œuf']],
+    ['Coupe les blancs de poulet en dés.', ['Poulet']],
+    ['Émince les blancs de poireaux.', ['Poireau']],
+    ['Émince les oignons jaunes.', ['Oignon']],
+  ])('%s', (step, expected) =>
+    expect(names(step, ['Œuf', 'Poulet', 'Poireau', 'Oignon'])).toEqual(expected),
+  )
+})
+
 describe('fautes de frappe et noms incomplets', () => {
   it.each([
     ['Épluche la gousse d’ail', 'Ail'],
@@ -141,5 +155,16 @@ describe('durées citées dans une étape', () => {
     ['Remue toutes les 10 minutes', []],
     ['Four à 200 °C, 4 minis tartes, 2 hachis', []],
     ['Ajoute 20 cl de lait et 30 g de farine', []],
+    ['Cuis quarante-cinq minutes', [2700]],
+    ['Cuis vingt cinq minutes', [1500]],
+    ['Cuis vingt à vingt-cinq minutes', [1200]],
+    ['Cuis 20-25 min', [1200]],
+    ['Repose 1 h et 30 g de sucre', [3600]],
+    ['Repose 1 h 30 g de sucre', [3600]],
+    ['Cuis 1 h 1/2', [5400]],
+    ['Cuis 1 h 30 à feu doux', [5400]],
+    ['Cuis 1 h et 5 min', [3900]],
+    ['Cuis 1 min 30', [90]],
+    ['Fais cuire 10 min 2 œufs', [600]],
   ])('%s', (step, expected) => expect(findStepDurations(step)).toEqual(expected))
 })

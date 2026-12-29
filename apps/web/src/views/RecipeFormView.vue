@@ -1394,7 +1394,7 @@ function cancel() {
 
 .form__actions {
   position: sticky;
-  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--timers-height));
   display: grid;
   grid-template-columns: 1fr 2fr;
   gap: 10px;

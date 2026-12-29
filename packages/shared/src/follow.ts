@@ -118,6 +118,10 @@ function misspelled(word: string, wanted: string): number | null {
   return distance <= allowedTypos(Math.min(word.length, wanted.length)) ? distance : null
 }
 
+/** « blancs » ou « jaunes », avec le déterminant avant et l'espace d'un complément après. */
+const EGG_PARTS =
+  /(?<!\p{L})((?:les|des|aux|tes|vos|\d+|deux|trois|quatre|cinq|six) +)?(?:blancs|jaunes)(?!\p{L})(?: +(?=(?:de|du) |d['’]))?/giu
+
 /**
  * Ingrédients cités dans le texte d'une étape, dans leur ordre d'apparition.
  * Un nom complet l'emporte sur un mot isolé : avec « Pomme » et « Pomme de
@@ -130,7 +134,13 @@ export function findStepIngredients<T extends { name: string }>(
   ingredients: readonly T[],
 ): T[] {
   // Sans tréma, « mais » est la conjonction, pas le légume.
-  const raw = keyWords(step.replace(/(?<!\p{L})mais(?!\p{L})/giu, ' '))
+  const text = step
+    .replace(/(?<!\p{L})mais(?!\p{L})/giu, ' ')
+    // « Blancs de poulet », « oignons jaunes » : au singulier, ce ne sont plus des œufs.
+    .replace(EGG_PARTS, (part, before = '') =>
+      before && !part.endsWith(' ') ? part : part.replace(/(blanc|jaune)s/iu, '$1'),
+    )
+  const raw = keyWords(text)
   const words = raw.map(singular)
   const candidates = ingredients.map((item) => ({ item, terms: termsOf(item.name) }))
   const found = new Set<T>()
@@ -223,15 +233,34 @@ const NUMBER_WORDS: Record<string, number> = {
   huit: 8,
   neuf: 9,
   dix: 10,
+  onze: 11,
   douze: 12,
+  treize: 13,
+  quatorze: 14,
   quinze: 15,
+  seize: 16,
   vingt: 20,
   trente: 30,
   quarante: 40,
+  cinquante: 50,
+  soixante: 60,
+  'soixante-dix': 70,
+  'soixante-quinze': 75,
+  'quatre-vingt': 80,
+  'quatre-vingt-dix': 90,
   'une dizaine de': 10,
   'une quinzaine de': 15,
   'une vingtaine de': 20,
   'une trentaine de': 30,
+}
+// « vingt-cinq », « trente cinq » : à lire en entier, pas comme « 20 - 5 ».
+const UNITS = ['deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf']
+for (const ten of ['vingt', 'trente', 'quarante', 'cinquante']) {
+  for (const unit of UNITS) {
+    const value = NUMBER_WORDS[ten]! + NUMBER_WORDS[unit]!
+    NUMBER_WORDS[`${ten}-${unit}`] = value
+    NUMBER_WORDS[`${ten} ${unit}`] = value
+  }
 }
 const NUMBER = `\\d+(?:[.,]\\d+)?|${Object.keys(NUMBER_WORDS)
   .sort((a, b) => b.length - a.length)
@@ -240,6 +269,8 @@ const END = '(?![\\p{L}\\p{N}])'
 const HOURS = `(?:heures?|h)`
 const MINUTES = `(?:minutes?|mins?|mn)`
 const SECONDS = `(?:secondes?|secs?)`
+/** « 1 h 30 », « 1 min 30 » : sans unité, deux chiffres ronds qui ne comptent pas autre chose. */
+const BARE = `[0-5][05](?! ?(?:h|mi?n|k?g|[cm]?l|cm|°|%|/|\\d|c\\.|cuill))`
 const DURATION = new RegExp(
   `(?<![\\p{L}\\p{N}.,/])(?<every>(?:toutes les|chaque) )?(?:` +
     // « une demi-heure », « 1/2 h », « trois quarts d'heure », « un quart d'heure »
@@ -247,9 +278,9 @@ const DURATION = new RegExp(
     `(?<threeQuarters>(?:trois|3) quarts d['’]heure)${END}|` +
     `(?<quarter>(?:un )?quart d['’]heure)${END}|` +
     // « 15 à 20 min », « 1 h 30 », « 1 min 30 »
-    `(?<n>${NUMBER})(?: ?(?:a|ou|-|–) ?(?:${NUMBER}))? ?` +
-    `(?:(?<h>${HOURS})(?: ?(?:et )?(?:(?<hm>\\d{1,2})(?: ?${MINUTES})?|(?<hhalf>demie?)))?|` +
-    `(?<m>${MINUTES})(?: ?(?:et )?(?<ms>\\d{1,2})(?: ?${SECONDS}|(?! ?(?:h|mi?n|k?g|[cm]?l|cm|°|\\d))))?|(?<s>${SECONDS}))${END})`,
+    `(?<n>${NUMBER})(?:(?: ?(?:a|ou) ?| ?[-–] ?(?=\\d))(?:${NUMBER}))? ?` +
+    `(?:(?<h>${HOURS})(?: ?(?:(?:et )?(?<hhalf>demie?|1/2)| ?(?:et )?(?<hm>\\d{1,2}) ?${MINUTES}|(?<hb>${BARE})))?|` +
+    `(?<m>${MINUTES})(?: ?(?:(?:et )?(?<ms>\\d{1,2}) ?${SECONDS}|(?<mb>${BARE})))?|(?<s>${SECONDS}))${END})`,
   'gu',
 )
 
@@ -271,8 +302,8 @@ export function findStepDurations(step: string): number[] {
     else if (g.quarter) seconds = 900
     else {
       const n = NUMBER_WORDS[g.n!] ?? Number(g.n!.replace(',', '.'))
-      if (g.h) seconds = n * 3600 + (g.hhalf ? 1800 : Number(g.hm ?? 0) * 60)
-      else if (g.m) seconds = n * 60 + Number(g.ms ?? 0)
+      if (g.h) seconds = n * 3600 + (g.hhalf ? 1800 : Number(g.hm ?? g.hb ?? 0) * 60)
+      else if (g.m) seconds = n * 60 + Number(g.ms ?? g.mb ?? 0)
       else seconds = n
     }
     seconds = Math.round(seconds)

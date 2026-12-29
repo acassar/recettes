@@ -32,6 +32,6 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 
 .layout__main {
   flex: 1;
-  padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--timers-height));
 }
 </style>

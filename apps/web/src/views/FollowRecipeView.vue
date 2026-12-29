@@ -10,6 +10,7 @@ import {
 import { ApiError, api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
 import IngredientArt from '@/components/IngredientArt.vue'
+import { STOP_TIMERS, useConfirm } from '@/composables/useConfirm'
 import { useWakeLock } from '@/composables/useWakeLock'
 import { useHoldUpdate } from '@/pwa/update'
 import { formatClock, formatQuantity, ingredientSections } from '@/recipes/format'
@@ -26,6 +27,7 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const follow = useFollowStore()
+const { confirm } = useConfirm()
 
 useWakeLock()
 useHoldUpdate()
@@ -35,9 +37,16 @@ const loadError = ref<string | null>(null)
 const progress = computed(() => follow.progress(props.id))
 const title = computed(() => recipe.value?.groupTitle ?? recipe.value?.title ?? '')
 const steps = computed(() => recipe.value?.steps ?? [])
+const ended = ref(false)
+const note = ref('')
+const noteError = ref<string | null>(null)
 
 async function load(id: string) {
   recipe.value = null
+  // Un minuteur mène à une autre recette sans recréer l'écran.
+  ended.value = false
+  note.value = ''
+  noteError.value = null
   loadError.value = null
   try {
     const loaded = await api<RecipeDto>(`/recipes/${encodeURIComponent(id)}`)
@@ -71,10 +80,8 @@ async function load(id: string) {
           : 'Une erreur est survenue.'
   }
 }
-watch(() => props.id, load, { immediate: true })
 
 /* Écrans */
-const ended = ref(false)
 const step = computed(() => progress.value?.step ?? -1)
 const screen = computed(() => (ended.value ? 'end' : step.value < 0 ? 'prep' : 'step'))
 const isLast = computed(() => step.value === steps.value.length - 1)
@@ -91,8 +98,21 @@ watch([screen, step], async () => {
   document.querySelector('.follow__scroll')?.scrollTo?.(0, 0)
 })
 
-function quit() {
-  void router.push({ name: 'recipe', params: { id: props.id } })
+/** Retour à la fiche, sans laisser le suivi derrière elle dans l'historique. */
+async function quit() {
+  const target = { name: 'recipe', params: { id: props.id } }
+  const back = window.history.state?.back as string | null | undefined
+  if (back?.split(/[?#]/)[0] !== router.resolve(target).path) {
+    await router.replace(target)
+    return
+  }
+  await new Promise<void>((done) => {
+    const stop = router.afterEach(() => {
+      stop()
+      done()
+    })
+    router.back()
+  })
 }
 
 /* Ingrédients */
@@ -205,14 +225,14 @@ onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 /* Fin */
-const note = ref('')
 const saving = ref(false)
-const noteError = ref<string | null>(null)
+let leaving = false
 
 /** Quelques dessins de la recette : d'abord ceux qui ne sont pas de l'épicerie de fond. */
 const finale = computed(() => ingredients.value.filter((i) => i.illustration).slice(0, 4))
 
 async function finish() {
+  if (follow.isTiming(props.id) && !(await confirm(STOP_TIMERS))) return
   noteError.value = null
   const text = note.value.trim()
   if (text) {
@@ -229,9 +249,17 @@ async function finish() {
       saving.value = false
     }
   }
-  await router.push({ name: 'recipe', params: { id: props.id } })
-  follow.finish(props.id)
+  const { id } = props
+  leaving = true
+  await quit()
+  follow.finish(id)
 }
+
+watch(() => props.id, load, { immediate: true })
+// Progression expirée pendant que l'app dormait : on repart du début.
+watch(progress, (p) => {
+  if (!p && recipe.value && !leaving) void load(props.id)
+})
 </script>
 
 <template>

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { startAlarm, stopAlarm, unlockAlarm } from '@/recipes/alarm'
+import { armAlarm, startAlarm, stopAlarm, unlockAlarm } from '@/recipes/alarm'
 
 /**
  * Recettes suivies étape par étape sur cet appareil : où on en est, et les
@@ -37,24 +37,28 @@ const MAX_AGE = 24 * 3600_000
 /** Un minuteur fini depuis longtemps ne sonne pas à la réouverture de l'app. */
 const MAX_LATE = 30 * 60_000
 
+/** Retire ce qui a expiré ; rend le même objet s'il n'y a rien à retirer. */
+function prune(all: Record<string, FollowProgress>, now: number): Record<string, FollowProgress> {
+  const late = (t: FollowTimer) => t.endsAt !== null && now - t.endsAt >= MAX_LATE
+  const old = (p: FollowProgress) => now - p.updatedAt >= MAX_AGE
+  if (!Object.values(all).some((p) => old(p) || p.timers.some(late))) return all
+  return Object.fromEntries(
+    Object.entries(all)
+      .filter(([, p]) => !old(p))
+      .map(([id, p]) => [id, { ...p, timers: p.timers.filter((t) => !late(t)) }]),
+  )
+}
+
 function read(): Record<string, FollowProgress> {
   try {
     const stored = JSON.parse(localStorage.getItem(FOLLOW_KEY) ?? '{}') as Record<
       string,
       FollowProgress
     >
-    const now = Date.now()
-    return Object.fromEntries(
-      Object.entries(stored)
-        .filter(
-          ([, p]) =>
-            now - p.updatedAt < MAX_AGE && Array.isArray(p.timers) && Array.isArray(p.ready),
-        )
-        .map(([id, p]) => [
-          id,
-          { ...p, timers: p.timers.filter((t) => t.endsAt === null || now - t.endsAt < MAX_LATE) },
-        ]),
+    const valid = Object.entries(stored).filter(
+      ([, p]) => Array.isArray(p.timers) && Array.isArray(p.ready),
     )
+    return prune(Object.fromEntries(valid), Date.now())
   } catch {
     return {}
   }
@@ -87,16 +91,28 @@ export const useFollowStore = defineStore('follow', () => {
       .sort((a, b) => secondsLeft(a.timer) - secondsLeft(b.timer)),
   )
 
+  /** L'app installée peut dormir des jours sans se recharger : on trie avant de sonner. */
+  function refresh() {
+    const at = Date.now()
+    const kept = prune(all.value, at)
+    if (kept !== all.value) all.value = kept
+    now.value = at
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refresh()
+  })
+
   // L'horloge ne tourne que s'il y a un minuteur en marche.
   let clock: ReturnType<typeof setInterval> | undefined
   watch(
     () => timers.value.some(({ timer }) => timer.endsAt !== null),
     (running) => {
       clearInterval(clock)
-      if (running) clock = setInterval(() => (now.value = Date.now()), 250)
+      if (running) clock = setInterval(refresh, 250)
     },
     { immediate: true },
   )
+  watch(() => timers.value.length > 0, armAlarm, { immediate: true })
   watch(
     () => timers.value.filter(({ timer }) => isRinging(timer)).length,
     (count, before = 0) => {
@@ -116,6 +132,10 @@ export const useFollowStore = defineStore('follow', () => {
     const p = all.value[recipeId]
     if (p) Object.assign(p, change, { updatedAt: Date.now() })
   }
+
+  /** Des minuteurs qui n'ont pas encore sonné : à confirmer avant d'effacer. */
+  const isTiming = (recipeId: string) =>
+    !!progress(recipeId)?.timers.some((t) => t.endsAt !== null && t.endsAt > Date.now())
 
   function finish(recipeId: string) {
     delete all.value[recipeId]
@@ -154,6 +174,7 @@ export const useFollowStore = defineStore('follow', () => {
     secondsLeft,
     isRinging,
     progress,
+    isTiming,
     start,
     update,
     finish,

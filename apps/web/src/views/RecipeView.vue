@@ -21,7 +21,7 @@ import GroupTitle from '@/components/sharing/GroupTitle.vue'
 import RecipeLinks from '@/components/sharing/RecipeLinks.vue'
 import SendRecipePanel from '@/components/sharing/SendRecipePanel.vue'
 import { useHoldUpdate } from '@/pwa/update'
-import { useConfirm } from '@/composables/useConfirm'
+import { STOP_TIMERS, useConfirm } from '@/composables/useConfirm'
 import { useFollowStore } from '@/stores/follow'
 import { useRecipesStore } from '@/stores/recipes'
 import { useSessionStore } from '@/stores/session'
@@ -189,8 +189,14 @@ const resumeStep = computed(() => {
   return step >= 0 ? Math.min(step + 1, recipe.value?.steps.length ?? 1) : null
 })
 
-function openFollow(restart = false) {
-  if (restart) follow.finish(props.id)
+async function openFollow(restart = false) {
+  if (restart) {
+    if (follow.isTiming(props.id) && !(await confirm(STOP_TIMERS))) return
+    follow.finish(props.id)
+  } else if (!resumeStep.value) {
+    // Suivi ouvert puis quitté avant la première étape : les parts choisies ici comptent.
+    follow.update(props.id, { servings: servings.value })
+  }
   void router.push({
     name: 'follow',
     params: { id: props.id },

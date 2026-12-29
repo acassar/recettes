@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { routes } from '@/router'
+import { useConfirm } from '@/composables/useConfirm'
 import TimerBar from '@/components/TimerBar.vue'
 import FollowRecipeView from '@/views/FollowRecipeView.vue'
 import { FOLLOW_KEY, useFollowStore } from '@/stores/follow'
@@ -144,6 +145,57 @@ describe('Suivi d’une recette', () => {
     // L'écran de la fiche se charge à la demande : la navigation peut tarder.
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('recipe'))
     await vi.waitFor(() => expect(localStorage.getItem(FOLLOW_KEY)).toBe('{}'))
+  })
+
+  it('demande avant d’arrêter un minuteur en terminant', async () => {
+    const { wrapper, router, click } = await mountView()
+    await click('Commencer la recette')
+    await click('Étape suivante')
+    await click('Démarrer')
+    await click('Étape suivante')
+    await click('C’est prêt')
+    const { request, answer } = useConfirm()
+    await wrapper.get('form').trigger('submit')
+    expect(request.value?.title).toBe('Arrêter le minuteur ?')
+    answer(false)
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('follow')
+    expect(useFollowStore().timers).toHaveLength(1)
+
+    await wrapper.get('form').trigger('submit')
+    answer(true)
+    await vi.waitFor(() => expect(localStorage.getItem(FOLLOW_KEY)).toBe('{}'))
+  })
+
+  it('passe à une autre recette sans garder l’écran de fin ni la note', async () => {
+    const { wrapper, click } = await mountView()
+    await click('Commencer la recette')
+    await click('Étape suivante')
+    await click('Étape suivante')
+    await click('C’est prêt')
+    await wrapper.get('textarea').setValue('Pour r1')
+    await wrapper.setProps({ id: 'r2' })
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Sors les ingrédients')
+  })
+
+  it('oublie au réveil de l’app ce qui a expiré, sans sonner', async () => {
+    const { wrapper, click } = await mountView()
+    await click('Commencer la recette')
+    await click('Étape suivante')
+    await click('Démarrer')
+    const follow = useFollowStore()
+    // L'app dort deux heures : le minuteur est fini depuis trop longtemps.
+    vi.setSystemTime(Date.now() + 2 * 3600_000)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(follow.timers).toEqual([])
+    expect(wrapper.get('h1').text()).toBe(steps[1])
+    // Trois jours : la recette repart du début.
+    vi.setSystemTime(Date.now() + 3 * 24 * 3600_000)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Sors les ingrédients')
   })
 
   it('renvoie à la fiche une recette sans étapes', async () => {

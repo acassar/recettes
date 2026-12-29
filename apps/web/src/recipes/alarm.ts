@@ -4,6 +4,18 @@ let repeat: ReturnType<typeof setInterval> | undefined
 let silence: ReturnType<typeof setTimeout> | undefined
 
 /**
+ * Tant qu'un minuteur existe, chaque contact avec la page réveille le son : il
+ * est perdu si la page a été rechargée, ou coupé pendant que l'app dormait.
+ * Un `click`, et pas `pointerdown` : au doigt, seul lui autorise le son.
+ */
+export function armAlarm(armed: boolean): void {
+  for (const event of ['click', 'keydown']) {
+    if (armed) document.addEventListener(event, unlockAlarm, { capture: true })
+    else document.removeEventListener(event, unlockAlarm, { capture: true })
+  }
+}
+
+/**
  * Prépare le son. Les navigateurs le bloquent tant qu'on n'a pas touché la
  * page : à appeler depuis un clic, bien avant la sonnerie.
  */
@@ -35,8 +47,6 @@ function beep() {
 
 export function startAlarm(): void {
   stopAlarm()
-  // Page rechargée entre-temps : le son revient au premier contact avec l'écran.
-  document.addEventListener('pointerdown', unlockAlarm, { once: true })
   beep()
   repeat = setInterval(beep, 1600)
   silence = setTimeout(stopAlarm, 120_000)
@@ -45,5 +55,4 @@ export function startAlarm(): void {
 export function stopAlarm(): void {
   clearInterval(repeat)
   clearTimeout(silence)
-  document.removeEventListener('pointerdown', unlockAlarm)
 }
