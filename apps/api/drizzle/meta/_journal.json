@@ -64,6 +64,13 @@
       "when": 1798398531647,
       "tag": "0008_group_private_name",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798540988294,
+      "tag": "0009_ingredient_illustration",
+      "breakpoints": true
     }
   ]
 }

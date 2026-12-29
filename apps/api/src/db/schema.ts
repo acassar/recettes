@@ -84,6 +84,8 @@ export const ingredients = sqliteTable(
     diet: text('diet', { enum: DIETS }).notNull(),
     /** Masque des mois de saison (bit 0 = janvier). `null` : pas de saison. */
     seasonMask: integer('season_mask'),
+    /** Icône : petit SVG validé par `illustrationInputSchema`. `null` : pas encore dessinée. */
+    illustration: text('illustration'),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('ingredients_name_unique').on(sql`lower(${t.name})`)],

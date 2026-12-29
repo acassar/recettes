@@ -39,6 +39,11 @@ export interface IngredientDto {
   seasonMonths: Month[] | null
 }
 
+/** Ligne du catalogue (`/api/ingredients`) ; l'icône elle-même se lit à part. */
+export interface CatalogIngredientDto extends IngredientDto {
+  hasIllustration: boolean
+}
+
 export interface HealthDto {
   status: 'ok'
   version: string

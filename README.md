@@ -130,7 +130,7 @@ Détail et commentaires dans [`apps/api/src/db/schema.ts`](apps/api/src/db/schem
 | ----------------------- | --------------------------------------------------------------------------------- |
 | `groups`                | nom, jeton secret du lien                                                         |
 | `members`               | prénom (unique dans le groupe, casse ignorée), couleur de pastille                |
-| `ingredients`           | catalogue commun : rayon, régime, mois de saison (masque binaire)                 |
+| `ingredients`           | catalogue commun : rayon, régime, mois de saison (masque binaire), icône          |
 | `seeded_ingredients`    | noms du catalogue de départ déjà insérés (ils ne reviennent pas si on les change) |
 | `recipes`               | titre, parts, temps, type de plat, difficulté, étapes, photo, auteur, corbeille   |
 | `recipe_groups`         | groupes où une recette apparaît                                                   |
@@ -198,6 +198,15 @@ Règles importantes :
   recettes partout, ainsi que le rayon et le nom dans les listes de courses en
   cours. Un ingrédient utilisé par une recette (même comme remplaçant ou dans la
   corbeille) ne peut pas être supprimé.
+- **Icônes des ingrédients.** Un petit SVG par ingrédient
+  (`ingredients.illustration`), ajouté par l'API, sans redéploiement.
+  `GET /api/ingredients` donne `hasIllustration`, pour repérer ceux qui n'en ont
+  pas ; `PUT /api/ingredients/:id/illustration` (`{ "svg": "…" }`) pose ou
+  remplace l'icône, `GET` la relit, `DELETE` la retire. Format, vérifié par
+  `packages/shared/src/illustration.ts` : `viewBox="0 0 64 64"`, 4 096
+  caractères au plus, tracés simples seulement (ni script, style, image, lien,
+  dégradé, texte ou métadonnées). À afficher dans une balise `<img>` (URI de
+  données), jamais injecté dans la page.
 - **Favoris par personne.** Le cœur de la fiche (`PUT` / `DELETE
 /api/recipes/:id/favorite`) ajoute ou retire la recette des favoris de la
   personne courante (`X-Member-Id`, obligatoire). La fiche et les résumés
